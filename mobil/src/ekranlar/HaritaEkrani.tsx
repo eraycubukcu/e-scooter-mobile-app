@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
-import MapView, { Circle, LatLng, MapStyleElement, Marker, Polygon, Polyline } from 'react-native-maps';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import MapView, { Circle, LatLng, MapStyleElement, Marker, Polygon, Polyline } from '../harita';
 
 import { useBaglam } from '../baglam';
 import { hataMesaji } from '../api';
@@ -13,6 +13,7 @@ import { Ikon } from '../bilesenler/Ikon';
 import { CalisanKarti, calisanKonumu } from '../bilesenler/SahaBilesenleri';
 import { Metin } from '../bilesenler/Temel';
 import { bosluk, calisanDurumRenkleri, eksikBolge, golge, kose, renk, tipRenkleri } from '../tema';
+import { uyari } from '../uyari';
 import type { Bolge, BolgePlani, Calisan, Koordinat } from '../tipler';
 
 const KONYA = { latitude: 37.93, longitude: 32.49, latitudeDelta: 0.22, longitudeDelta: 0.22 };
@@ -76,7 +77,7 @@ export function HaritaEkrani() {
         await istasyonlariYukle();
       } catch (e) {
         setIstasyonKatmani(false);
-        Alert.alert('İstasyonlar yüklenemedi', hataMesaji(e));
+        uyari('İstasyonlar yüklenemedi', hataMesaji(e));
       }
     }
   };
@@ -166,7 +167,7 @@ export function HaritaEkrani() {
           onGorevOlustur={() =>
             sim
               ? gorevFormunuAc({ bolge: secili.bolge })
-              : Alert.alert('Simülasyon hazır değil', 'Sunucu bağlanıp modeller eğitilince görev oluşturulabilir.')
+              : uyari('Simülasyon hazır değil', 'Sunucu bağlanıp modeller eğitilince görev oluşturulabilir.')
           }
         />
       ) : null}

@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import type { SekmeParametreleri } from '../../App';
 import { hataMesaji } from '../api';
@@ -13,6 +13,7 @@ import { GorevKarti, gorevBasligi } from '../bilesenler/SahaBilesenleri';
 import { Anahtar, Bolum, BosDurum, Buton, Metin, Segment, Yukleniyor } from '../bilesenler/Temel';
 import { saatDk } from '../bicim';
 import { bosluk, kose, renk } from '../tema';
+import { uyari } from '../uyari';
 import type { Gorev } from '../tipler';
 
 type Sekme = 'aktif' | 'bekleyen' | 'tamamlanan';
@@ -47,7 +48,7 @@ export function GorevlerEkrani() {
   const gorevSecenekleri = (g: Gorev) => {
     const haritada = { text: 'Haritada göster', onPress: () => { setSeciliBolge(g.bolge); gezinti.navigate('Harita'); } };
     const bitti = g.durum === 'tamamlandı' || g.durum === 'iptal';
-    Alert.alert(
+    uyari(
       `${g.tur} · ${gorevBasligi(g)}`,
       [g.calisan_ad ? `Çalışan: ${g.calisan_ad}` : 'Henüz çalışan atanmadı', `Durum: ${g.asama}`].join('\n'),
       bitti
@@ -57,7 +58,7 @@ export function GorevlerEkrani() {
           {
             text: 'Görevi iptal et',
             style: 'destructive',
-            onPress: () => gorevIptal(g.id).catch((e) => Alert.alert('İptal edilemedi', hataMesaji(e))),
+            onPress: () => gorevIptal(g.id).catch((e) => uyari('İptal edilemedi', hataMesaji(e))),
           },
           { text: 'Vazgeç', style: 'cancel' },
         ],

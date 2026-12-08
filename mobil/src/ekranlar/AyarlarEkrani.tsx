@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { adresiDuzenle, api, hataMesaji } from '../api';
 import { tarihKisa } from '../bicim';
@@ -8,6 +8,7 @@ import { useBaglam } from '../baglam';
 import { BaglantiRozeti, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKabi';
 import { Anahtar, Bolum, Buton, Metin, Satir, Segment } from '../bilesenler/Temel';
 import { bosluk, font, kose, renk } from '../tema';
+import { uyari } from '../uyari';
 import type { PlanGunu, Saglik } from '../tipler';
 
 type TestSonucu =
@@ -28,14 +29,14 @@ export function AyarlarEkrani() {
     try {
       await simAyarla(ayar);
     } catch (e) {
-      Alert.alert('Simülasyon ayarlanamadı', hataMesaji(e));
+      uyari('Simülasyon ayarlanamadı', hataMesaji(e));
     } finally {
       setSimIsleniyor(null);
     }
   };
 
   const sifirla = () =>
-    Alert.alert(
+    uyari(
       'Simülasyon sıfırlansın mı?',
       'Tüm görevler silinir, çalışanlar ve bölgeler 06:00 başlangıç durumuna döner.',
       [
@@ -174,7 +175,7 @@ export function AyarlarEkrani() {
               baslik="Deneme bildirimi gönder"
               tur="notr"
               yukseklik={40}
-              onPress={() => denemeBildirimi().catch((e) => Alert.alert('Bildirim gönderilemedi', hataMesaji(e)))}
+              onPress={() => denemeBildirimi().catch((e) => uyari('Bildirim gönderilemedi', hataMesaji(e)))}
             />
           ) : null}
         </Bolum>

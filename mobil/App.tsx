@@ -13,6 +13,7 @@ import { bildirimDokunusunuDinle } from './src/bildirim';
 import { GorevFormu } from './src/bilesenler/GorevFormu';
 import { Ikon, IkonAdi } from './src/bilesenler/Ikon';
 import { OlayBandi } from './src/bilesenler/OlayBandi';
+import { UyariKatmani } from './src/uyari';
 import { AyarlarEkrani } from './src/ekranlar/AyarlarEkrani';
 import { CalisanlarEkrani } from './src/ekranlar/CalisanlarEkrani';
 import { GorevlerEkrani } from './src/ekranlar/GorevlerEkrani';
@@ -104,6 +105,7 @@ export default function App() {
           <Sekmeler />
           <GorevFormu />
           <BildirimYonlendirici />
+          <UyariKatmani />
         </NavigationContainer>
         <StatusBar style="dark" />
       </BaglamSaglayici>

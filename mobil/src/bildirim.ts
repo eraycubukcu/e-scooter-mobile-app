@@ -11,8 +11,8 @@ export type IzinDurumu = 'bilinmiyor' | 'verildi' | 'reddedildi' | 'desteklenmiy
 
 const KANAL = 'operasyon';
 
-// Uygulama açıkken de bildirim üstte görünsün
-Notifications.setNotificationHandler({
+// Uygulama açıkken de bildirim üstte görünsün (web'de sistem bildirimi yok)
+if (Platform.OS !== 'web') Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,

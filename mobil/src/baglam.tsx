@@ -3,7 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { api, hataMesaji } from './api';
 import { planTarihi as tarihHesapla } from './bicim';
@@ -85,10 +85,19 @@ type Baglam = {
 
 const BaglamNesnesi = createContext<Baglam | null>(null);
 
-/** Expo Go geliştirme sunucusunun IP'si (ör. 192.168.1.34:8081) → aynı bilgisayarda backend. */
+/**
+ * Expo Go geliştirme sunucusunun adresinden backend adresi:
+ * - LAN (ör. 192.168.1.34:8081) → aynı bilgisayarda http://192.168.1.34:8000
+ * - tünel (ör. abc-anonymous-8081.exp.direct, port yok) → https://…exp.direct/api (metro.config.js iletir)
+ */
 function varsayilanAdres(): string {
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  return host ? `http://${host}:${BACKEND_PORT}` : `http://localhost:${BACKEND_PORT}`;
+  // Web: sayfayı sunan geliştirme sunucusu /api'yi backend'e iletir (metro.config.js)
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/api`;
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (!hostUri) return `http://localhost:${BACKEND_PORT}`;
+  const [host, port] = hostUri.split('/')[0].split(':');
+  if (!port) return `https://${host}/api`;
+  return `http://${host}:${BACKEND_PORT}`;
 }
 
 export function BaglamSaglayici({ children }: { children: ReactNode }) {
