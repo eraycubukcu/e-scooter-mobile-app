@@ -41,6 +41,7 @@ const IKONLAR = {
   hedef: { parcalar: [{ daire: [12, 12, 7] }, { d: 'M12 2v3M12 19v3M2 12h3M19 12h3' }] },
   katmanlar: { parcalar: [{ d: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5' }], birlesim: 'round' },
   arti: { parcalar: [{ d: 'M12 5v14M5 12h14' }], kalinlik: 2.2 },
+  uyari: { parcalar: [{ d: 'M12 3.5L22 20H2zM12 10v4.5M12 17.5h.01' }] },
   eksi: { parcalar: [{ d: 'M5 12h14' }], kalinlik: 2.2 },
   depo: { parcalar: [{ d: 'M3 10l9-6 9 6v10H3zM8 20v-6h8v6' }] },
   kapat: { parcalar: [{ d: 'M6 6l12 12M18 6L6 18' }], kalinlik: 2.2 },

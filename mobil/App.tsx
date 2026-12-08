@@ -1,15 +1,18 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BaglamSaglayici } from './src/baglam';
+import { BaglamSaglayici, useBaglam } from './src/baglam';
+import { bildirimDokunusunuDinle } from './src/bildirim';
 import { GorevFormu } from './src/bilesenler/GorevFormu';
 import { Ikon, IkonAdi } from './src/bilesenler/Ikon';
+import { OlayBandi } from './src/bilesenler/OlayBandi';
 import { AyarlarEkrani } from './src/ekranlar/AyarlarEkrani';
 import { CalisanlarEkrani } from './src/ekranlar/CalisanlarEkrani';
 import { GorevlerEkrani } from './src/ekranlar/GorevlerEkrani';
@@ -26,6 +29,27 @@ export type SekmeParametreleri = {
 };
 
 const Sekme = createBottomTabNavigator<SekmeParametreleri>();
+const gezinti = createNavigationContainerRef<SekmeParametreleri>();
+
+/** Bildirime ya da uygulama içi banda dokununca: bölgesi varsa haritada aç, yoksa görevlere git */
+function useOlayaGit() {
+  const { setSeciliBolge } = useBaglam();
+  return useCallback((veri: { bolge?: number | null }) => {
+    if (!gezinti.isReady()) return;
+    if (veri.bolge != null) {
+      setSeciliBolge(veri.bolge);
+      gezinti.navigate('Harita');
+    } else {
+      gezinti.navigate('Gorevler');
+    }
+  }, [setSeciliBolge]);
+}
+
+function BildirimYonlendirici() {
+  const olayaGit = useOlayaGit();
+  useEffect(() => bildirimDokunusunuDinle(olayaGit), [olayaGit]);
+  return <OlayBandi onAc={olayaGit} />;
+}
 
 const SEKME_IKONU: Record<keyof SekmeParametreleri, IkonAdi> = {
   Harita: 'harita',
@@ -76,9 +100,10 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <BaglamSaglayici>
-        <NavigationContainer theme={TEMA}>
+        <NavigationContainer theme={TEMA} ref={gezinti}>
           <Sekmeler />
           <GorevFormu />
+          <BildirimYonlendirici />
         </NavigationContainer>
         <StatusBar style="dark" />
       </BaglamSaglayici>

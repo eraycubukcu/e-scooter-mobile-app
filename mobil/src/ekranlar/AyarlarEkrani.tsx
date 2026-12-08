@@ -3,6 +3,7 @@ import { Alert, StyleSheet, TextInput, View } from 'react-native';
 
 import { adresiDuzenle, api, hataMesaji } from '../api';
 import { tarihKisa } from '../bicim';
+import { denemeBildirimi } from '../bildirim';
 import { useBaglam } from '../baglam';
 import { BaglantiRozeti, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKabi';
 import { Anahtar, Bolum, Buton, Metin, Satir, Segment } from '../bilesenler/Temel';
@@ -18,7 +19,7 @@ const tarihTR = (iso: string) => iso.split('-').reverse().join('.');
 export function AyarlarEkrani() {
   const {
     apiAdresi, apiAdresiniKaydet, saglik, baglanti, sonHata, planGunu, planGunuDegistir, bildirimAcik, bildirimDegistir,
-    sim, simAyarla,
+    sim, simAyarla, bildirimIzni,
   } = useBaglam();
   const [simIsleniyor, setSimIsleniyor] = useState<string | null>(null);
 
@@ -160,6 +161,22 @@ export function AyarlarEkrani() {
             </View>
             <Anahtar acik={bildirimAcik} onChange={bildirimDegistir} etiket="Bildirimler" />
           </View>
+          {bildirimAcik && bildirimIzni === 'reddedildi' ? (
+            <View style={[s.durum, { backgroundColor: renk.uyariZemin }]}>
+              <Metin boyut={12} renk={renk.uyariYazi} style={{ lineHeight: 17 }}>
+                Bildirim izni verilmedi. Olaylar uygulama içinde üstte görünecek; telefon bildirimi için sistem ayarlarından Expo Go’ya izin verin.
+              </Metin>
+            </View>
+          ) : bildirimAcik && bildirimIzni === 'desteklenmiyor' ? (
+            <Metin boyut={12} renk={renk.metinIkincil}>Bu cihazda telefon bildirimi yok; olaylar uygulama içinde görünür.</Metin>
+          ) : bildirimAcik && bildirimIzni === 'verildi' ? (
+            <Buton
+              baslik="Deneme bildirimi gönder"
+              tur="notr"
+              yukseklik={40}
+              onPress={() => denemeBildirimi().catch((e) => Alert.alert('Bildirim gönderilemedi', hataMesaji(e)))}
+            />
+          ) : null}
         </Bolum>
 
         <Bolum baslik="Varsayımlar" ek="(sunucuda, salt okunur)" style={{ gap: bosluk.s }}>

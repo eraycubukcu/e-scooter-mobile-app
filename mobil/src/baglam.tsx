@@ -7,8 +7,9 @@ import { AppState } from 'react-native';
 
 import { api, hataMesaji } from './api';
 import { planTarihi as tarihHesapla } from './bicim';
+import { bildirimIzni, IzinDurumu, olayBildir, ozetBildir } from './bildirim';
 import type {
-  Bolge, Calisan, Gorev, GorevFormuBaslangici, GorevIstegi, Hava, Istasyon, Plan, PlanGunu, Saglik, Senaryo, SimBolge, SimDurumu,
+  Bolge, Calisan, Gorev, GorevFormuBaslangici, GorevIstegi, Hava, Istasyon, Olay, Plan, PlanGunu, Saglik, Senaryo, SimBolge, SimDurumu,
 } from './tipler';
 
 const ANAHTAR_ADRES = 'api_adresi';
@@ -17,6 +18,10 @@ const ANAHTAR_BILDIRIM = 'bildirim_acik';
 const SAGLIK_ARALIGI_MS = 5000;
 const PLAN_ARALIGI_MS = 10 * 60 * 1000;
 const SIM_ARALIGI_MS = 3000;
+const OLAY_ARALIGI_MS = 3000;
+const OLAY_SAKLAMA = 40;
+const TEK_TEK_BILDIRIM = 3; // bir yoklamada bundan fazla olay gelirse geri kalanı özetlenir
+const BILDIRILMEYEN: Olay['tur'][] = ['SİMÜLASYON'];
 const BACKEND_PORT = 8000;
 
 export type BaglantiDurumu = 'bilinmiyor' | 'bagli' | 'yok';
@@ -67,6 +72,12 @@ type Baglam = {
   gorevFormunuAc: (baslangic?: GorevFormuBaslangici) => void;
   gorevFormunuKapat: () => void;
 
+  // Olaylar ve bildirimler (3 sn'de bir /olaylar yoklanır)
+  sonOlaylar: Olay[]; // en yenisi başta
+  anlikOlay: Olay | null; // sistem bildirimi gösterilemiyorsa uygulama içi bant
+  anlikOlayiKapat: () => void;
+  bildirimIzni: IzinDurumu;
+
   // Tercihler
   bildirimAcik: boolean;
   bildirimDegistir: (acik: boolean) => Promise<void>;
@@ -102,6 +113,10 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [gorevler, setGorevler] = useState<Gorev[]>([]);
   const [simHatasi, setSimHatasi] = useState<string | null>(null);
   const [gorevFormu, setGorevFormu] = useState<GorevFormuBaslangici | null>(null);
+  const [sonOlaylar, setSonOlaylar] = useState<Olay[]>([]);
+  const [anlikOlay, setAnlikOlay] = useState<Olay | null>(null);
+  const [izin, setIzin] = useState<IzinDurumu>('bilinmiyor');
+  const sonOlayId = useRef<number | null>(null); // null: henüz ilk yoklama yapılmadı
 
   // Eski bir isteğin yanıtı, adres/tarih değiştikten sonra gelirse yok sayılsın
   const adresRef = useRef(apiAdresi);
@@ -194,6 +209,8 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     try {
       const [d, c, g] = await Promise.all([api.simulasyon(adres), api.calisanlar(adres), api.gorevler(adres)]);
       if (adresRef.current !== adres) return;
+      // Sunucu yeniden başladıysa olay numaraları baştan başlar
+      if (sonOlayId.current !== null && d.son_olay_id < sonOlayId.current) sonOlayId.current = d.son_olay_id;
       setSim(d);
       setCalisanlar(c);
       setGorevler(g);
@@ -256,6 +273,61 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     };
   }, [planHam, simBolgeleri, planTarihi]);
 
+  // --- Olaylar → bildirim ------------------------------------------------------------------
+  const bildirimAcikRef = useRef(true);
+  useEffect(() => {
+    bildirimAcikRef.current = bildirimAcik;
+  }, [bildirimAcik]);
+  const izinRef = useRef<IzinDurumu>('bilinmiyor');
+  useEffect(() => {
+    izinRef.current = izin;
+  }, [izin]);
+
+  const olaylariYokla = useCallback(async () => {
+    const adres = adresRef.current;
+    const ilk = sonOlayId.current === null;
+    let yeni: Olay[];
+    try {
+      yeni = await api.olaylar(adres, sonOlayId.current ?? 0);
+    } catch {
+      return; // bağlantı bandı hatayı zaten gösteriyor
+    }
+    if (adresRef.current !== adres || !yeni.length) {
+      if (ilk && adresRef.current === adres) sonOlayId.current = 0;
+      return;
+    }
+    sonOlayId.current = yeni[yeni.length - 1].id;
+    setSonOlaylar((eski) => [...[...yeni].reverse(), ...eski].slice(0, OLAY_SAKLAMA));
+    if (ilk) return; // uygulama açılmadan önceki olaylar bildirilmez, yalnızca listede görünür
+
+    const bildirilecek = yeni.filter((o) => !BILDIRILMEYEN.includes(o.tur));
+    if (!bildirilecek.length) return;
+    const sistem = bildirimAcikRef.current && izinRef.current === 'verildi';
+    if (!sistem) {
+      setAnlikOlay(bildirilecek[bildirilecek.length - 1]);
+      return;
+    }
+    try {
+      const tekTek = bildirilecek.slice(-TEK_TEK_BILDIRIM);
+      const kalan = bildirilecek.length - tekTek.length;
+      if (kalan > 0) await ozetBildir(kalan, bildirilecek[kalan - 1]);
+      for (const o of tekTek) await olayBildir(o);
+    } catch {
+      setAnlikOlay(bildirilecek[bildirilecek.length - 1]);
+    }
+  }, []);
+
+  useOnPlandaTekrarla(modelHazir, OLAY_ARALIGI_MS, olaylariYokla, apiAdresi);
+  const anlikOlayiKapat = useCallback(() => setAnlikOlay(null), []);
+
+  // İlk açılışta (bildirimler açıksa) izin istenir
+  const izinIstendi = useRef(false);
+  useEffect(() => {
+    if (!hazir || izinIstendi.current) return;
+    izinIstendi.current = true;
+    bildirimIzni(bildirimAcik).then(setIzin);
+  }, [hazir, bildirimAcik]);
+
   // --- Bölgeler ve istasyonlar (adres başına bir kez) ---------------------------------
   useEffect(() => {
     if (baglanti !== 'bagli') return;
@@ -285,6 +357,8 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     setCalisanlar([]);
     setGorevler([]);
     bitenSayisi.current = null;
+    sonOlayId.current = null;
+    setSonOlaylar([]);
     await AsyncStorage.setItem(ANAHTAR_ADRES, adres);
   }, []);
 
@@ -297,6 +371,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
 
   const bildirimDegistir = useCallback(async (acik: boolean) => {
     setBildirimAcik(acik);
+    if (acik) setIzin(await bildirimIzni(true));
     await AsyncStorage.setItem(ANAHTAR_BILDIRIM, acik ? '1' : '0');
   }, []);
 
@@ -306,14 +381,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
-      gorevFormu, gorevFormunuAc, gorevFormunuKapat,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, bildirimIzni: izin,
     }),
     [
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
-      gorevFormu, gorevFormunuAc, gorevFormunuKapat,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, izin,
     ],
   );
 

@@ -8,8 +8,10 @@ import { hataMesaji } from '../api';
 import { useBaglam } from '../baglam';
 import { BaglantiBandi, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKabi';
 import { Ikon } from '../bilesenler/Ikon';
+import { olayGorunumu } from '../bilesenler/OlayBandi';
 import { GorevKarti, gorevBasligi } from '../bilesenler/SahaBilesenleri';
 import { Anahtar, Bolum, BosDurum, Buton, Metin, Segment, Yukleniyor } from '../bilesenler/Temel';
+import { saatDk } from '../bicim';
 import { bosluk, kose, renk } from '../tema';
 import type { Gorev } from '../tipler';
 
@@ -28,7 +30,7 @@ const BOS: Record<Sekme, { baslik: string; aciklama: string }> = {
 };
 
 export function GorevlerEkrani() {
-  const { sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliBolge, baglanti } = useBaglam();
+  const { sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliBolge, baglanti, sonOlaylar } = useBaglam();
   const gezinti = useNavigation<BottomTabNavigationProp<SekmeParametreleri>>();
   const [sekme, setSekme] = useState<Sekme>('aktif');
   const [yenileniyor, setYenileniyor] = useState(false);
@@ -123,6 +125,26 @@ export function GorevlerEkrani() {
             />
           </Bolum>
         )}
+
+        {sim && sonOlaylar.length ? (
+          <Bolum baslik="Son olaylar" ek="(telefona giden bildirimler)" style={{ gap: bosluk.s }}>
+            {sonOlaylar.slice(0, 8).map((o) => {
+              const g = olayGorunumu(o);
+              return (
+                <View key={o.id} style={s.olay}>
+                  <View style={[s.olayIkon, { backgroundColor: g.renk }]}>
+                    <Ikon ad={g.ikon} boyut={13} renk={renk.yuzey} />
+                  </View>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Metin agirlik="yariKalin" boyut={13} numberOfLines={1}>{o.baslik}</Metin>
+                    <Metin boyut={12} renk={renk.metinIkincil} numberOfLines={2}>{o.mesaj}</Metin>
+                  </View>
+                  <Metin boyut={11} renk={renk.metinSoluk}>{saatDk(o.zaman)}</Metin>
+                </View>
+              );
+            })}
+          </Bolum>
+        ) : null}
       </EkranGovdesi>
     </View>
   );
@@ -130,5 +152,7 @@ export function GorevlerEkrani() {
 
 const s = StyleSheet.create({
   yeniButon: { width: 44, height: 44, borderRadius: kose.kart, backgroundColor: renk.ana, alignItems: 'center', justifyContent: 'center' },
+  olay: { flexDirection: 'row', gap: bosluk.m, alignItems: 'flex-start', paddingTop: bosluk.s, borderTopWidth: 1, borderTopColor: renk.ayirici },
+  olayIkon: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   otomatik: { flexDirection: 'row', alignItems: 'center', gap: bosluk.l, padding: bosluk.l, borderRadius: kose.kart, backgroundColor: renk.yuzeyIkincil },
 });
