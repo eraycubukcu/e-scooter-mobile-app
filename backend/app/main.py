@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import hava as hava_modul
 from .hava import Senaryo
 from .modeller import Modeller, modelleri_egit
-from .plan import bugun, plan_olustur
+from .plan import bugun, plan_olustur, varsayimlar
 from .veri import Veri, istasyon_listesi, veri_yukle
 
 log = logging.getLogger("uvicorn.error")
@@ -65,6 +65,7 @@ def saglik() -> dict:
         "model_hatasi": durum.model_hatasi,
         "modeller": durum.modeller.ozet() if durum.modeller else None,
         "veri_tarih_araligi": durum.veri.tarih_araligi(),
+        "varsayimlar": varsayimlar(),
     }
 
 

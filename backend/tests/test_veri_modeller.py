@@ -69,6 +69,7 @@ def test_saglik_bolgeler_istasyonlar(istemci):
         time.sleep(0.5)
     assert yanit["model_yuklendi"] and yanit["durum"] == "hazır"
     assert yanit["veri_tarih_araligi"] == {"baslangic": "2024-01-01", "bitis": "2025-12-31"}
+    assert yanit["varsayimlar"]["arac_basina_gunluk_yolculuk"] == 5
 
     bolgeler = istemci.get("/bolgeler").json()
     assert len(bolgeler) == 5

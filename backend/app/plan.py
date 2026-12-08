@@ -156,6 +156,17 @@ def bolge_operasyonu(profil: dict, tahmin: float, is_gunu: int, saat_profili: li
     }
 
 
+def varsayimlar() -> dict:
+    return {
+        "arac_basina_gunluk_yolculuk": ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK,
+        "guvenlik_payi": ayarlar.GUVENLIK_PAYI,
+        "batarya_menzil_km": ayarlar.BATARYA_MENZIL_KM,
+        "sarj_esigi": ayarlar.SARJ_ESIGI,
+        "sabah_batarya": ayarlar.SABAH_BATARYA,
+        "hazirlik_suresi_saat": ayarlar.HAZIRLIK_SURESI_SAAT,
+    }
+
+
 def bilgi_mesaji(tarih: date, gun_tipi: str, toplam: float, arac: int) -> str:
     return f"{tarih:%d.%m.%Y} ({gun_tipi}): toplam {round(toplam)} kiralama, {arac} araç öneriliyor."
 
@@ -269,14 +280,7 @@ def plan_olustur(
         "gun_tipi": takvim["gun_tipi"],
         "takvim": {k: takvim[k] for k in ("hafta_sonu", "tatil", "arife", "okul_donemi")},
         "hava_kaynagi": hava_kaynagi,
-        "varsayimlar": {
-            "arac_basina_gunluk_yolculuk": ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK,
-            "guvenlik_payi": ayarlar.GUVENLIK_PAYI,
-            "batarya_menzil_km": ayarlar.BATARYA_MENZIL_KM,
-            "sarj_esigi": ayarlar.SARJ_ESIGI,
-            "sabah_batarya": ayarlar.SABAH_BATARYA,
-            "hazirlik_suresi_saat": ayarlar.HAZIRLIK_SURESI_SAAT,
-        },
+        "varsayimlar": varsayimlar(),
         "sehir": {
             "toplam_tahmin": yuvarla(toplam, 1),
             "toplam_arac": toplam_arac,

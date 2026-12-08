@@ -23,3 +23,21 @@ dosyaları scikit-learn 1.6.1 ile kaydedildiği için kullanılmaz; yeniden eği
 tahminleri üretir.
 
 Testler: `cd backend && python -m pytest`
+
+## Mobil (Expo SDK 58)
+
+```bash
+cd mobil
+npm install
+npx expo start
+```
+
+1. Telefona **Expo Go** kurun; telefon ve bilgisayar aynı Wi-Fi'da olmalı.
+2. Terminaldeki QR kodu okutun.
+3. Uygulama varsayılan olarak Expo sunucusunun IP'sindeki `:8000` portunu dener. Olmazsa
+   **Ayarlar** sekmesine bilgisayarın IP adresini girin (`ipconfig`), ör. `http://192.168.1.34:8000`,
+   ve "Bağlantıyı test et"e basın.
+4. Windows güvenlik duvarı 8000 portuna izin vermeli. Okul ağı cihazları engellerse:
+   `npx expo start --tunnel` ve backend için `ngrok http 8000`.
+
+Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`
