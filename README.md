@@ -24,6 +24,22 @@ tahminleri üretir.
 
 Testler: `cd backend && python -m pytest`
 
+### Saha ekibi simülasyonu
+
+Modeller eğitilince bellekte bir simülasyon başlar: varsayılan olarak yarının planı, saat 06:00,
+7 çalışan (4 dağıtım kamyoneti, 3 şarj ekibi). Talebi en yüksek iki bölge eksik araçla, bir
+bölge düşük bataryayla başlar. 1 gerçek saniye = 1 simülasyon dakikası.
+
+Swagger'dan (`/docs`) denemek için:
+
+1. `POST /simulasyon` → `{"hiz_carpani": 20}` (hızlandır)
+2. `POST /gorevler` → `{"bolge": 3, "tur": "TAKVİYE", "adet": 2}` (en yakın müsait çalışan atanır)
+3. `GET /calisanlar` ile konumun değiştiğini, `GET /gorevler/1` ile ilerlemeyi izle
+4. `GET /olaylar?sonra=0` ve `GET /calisanlar/{id}/bildirimler` ile olayları ve çalışana giden bildirimleri gör
+
+`POST /simulasyon` → `{"sifirla": true}` simülasyonu baştan kurar; `/plan` simülasyon günü için
+bölgelerdeki anlık araç sayısını (`mevcut_arac`, `eksik_arac`) da döndürür.
+
 ## Mobil (Expo SDK 58)
 
 ```bash

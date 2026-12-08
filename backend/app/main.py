@@ -8,13 +8,17 @@ from contextlib import asynccontextmanager
 
 from datetime import date, timedelta
 
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 from . import hava as hava_modul
 from .hava import Senaryo
 from .modeller import Modeller, modelleri_egit
 from .plan import bugun, plan_olustur, varsayimlar
+from .simulasyon import SimHatasi, Simulasyon
 from .veri import Veri, istasyon_listesi, veri_yukle
 
 log = logging.getLogger("uvicorn.error")
@@ -25,9 +29,46 @@ class Durum:
     modeller: Modeller | None = None
     model_hatasi: str | None = None
     senaryo: Senaryo | None = None
+    sim: Simulasyon | None = None
 
 
 durum = Durum()
+
+
+def _tarih(tarih: date | None) -> date:
+    """Varsayılan: yarın (Türkiye saatiyle)."""
+    return tarih or bugun() + timedelta(days=1)
+
+
+def _plan_hesapla(t: date, mevcut_arac: dict[int, int] | None = None) -> dict:
+    saatlik, kaynak = hava_modul.hava_getir(t, durum.senaryo, durum.veri.sehir_saatlik)
+    return plan_olustur(t, saatlik, kaynak, durum.veri, durum.modeller, mevcut_arac)
+
+
+def _simulasyon_kur(t: date | None = None, onceki: Simulasyon | None = None) -> Simulasyon:
+    """Simülasyonu verilen günün (varsayılan yarın) planıyla başlatır. Olay numaraları
+    sıfırlamada da artmaya devam eder ki uygulamanın yoklaması olay kaçırmasın."""
+    sim = Simulasyon(
+        durum.veri, _plan_hesapla(_tarih(t)),
+        hiz=onceki.hiz if onceki else 1.0,
+        olay_baslangic_id=onceki.son_olay_id if onceki else 0,
+    )
+    return sim
+
+
+async def _simulasyon_dongusu() -> None:
+    """Her gerçek saniyede `hiz` kadar simülasyon dakikası ilerletir."""
+    while True:
+        await asyncio.sleep(1)
+        sim = durum.sim
+        if sim is None or sim.duraklatildi:
+            continue
+        try:
+            sim.ilerle(sim.hiz)
+            if sim.gun_degisti:  # gece yarısı: yeni günün hedefleri (hava ağdan gelebilir → thread)
+                sim.plan_ayarla(await asyncio.to_thread(_plan_hesapla, sim.tarih))
+        except Exception:
+            log.exception("Simülasyon adımı başarısız")
 
 
 async def _modelleri_arka_planda_egit() -> None:
@@ -37,15 +78,24 @@ async def _modelleri_arka_planda_egit() -> None:
     except Exception as hata:  # uygulama açık kalsın, /saglik hatayı göstersin
         durum.model_hatasi = f"{type(hata).__name__}: {hata}"
         log.exception("Model eğitimi başarısız")
+        return
+    try:
+        durum.sim = await asyncio.to_thread(_simulasyon_kur)
+        log.info("Simülasyon başladı: %s", durum.sim.durum_json()["saat"])
+    except Exception:
+        log.exception("Simülasyon başlatılamadı")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     durum.veri = veri_yukle()
     # Eğitim arka planda: sunucu hemen yanıt verir, /saglik model_yuklendi=false döner.
-    gorev = asyncio.create_task(_modelleri_arka_planda_egit())
+    # Simülasyon modeller hazır olunca kurulur.
+    gorevler = [asyncio.create_task(_modelleri_arka_planda_egit()), asyncio.create_task(_simulasyon_dongusu())]
     yield
-    gorev.cancel()
+    for g in gorevler:
+        g.cancel()
+    durum.sim = None
 
 
 app = FastAPI(
@@ -84,11 +134,6 @@ def istasyonlar(bolge: int | None = None) -> list[dict]:
     return liste
 
 
-def _tarih(tarih: date | None) -> date:
-    """Varsayılan: yarın (Türkiye saatiyle)."""
-    return tarih or bugun() + timedelta(days=1)
-
-
 @app.get("/hava")
 def hava(tarih: date | None = None) -> dict:
     t = _tarih(tarih)
@@ -106,13 +151,25 @@ def hava(tarih: date | None = None) -> dict:
 def senaryo_ayarla(senaryo: Senaryo) -> dict:
     """Örnek: {"sicaklik_max": 28, "yagis_baslangic": 15, "yagis_bitis": 17}"""
     durum.senaryo = senaryo
+    _sim_hedeflerini_guncelle()
     return {"senaryo": senaryo.model_dump(mode="json")}
 
 
 @app.delete("/hava/senaryo")
 def senaryo_kaldir() -> dict:
     durum.senaryo = None
+    _sim_hedeflerini_guncelle()
     return {"senaryo": None}
+
+
+def _sim_hedeflerini_guncelle() -> None:
+    """Senaryo değişince simülasyon gününün talep ve araç hedefleri de değişir."""
+    if durum.sim is None or durum.modeller is None:
+        return
+    try:
+        durum.sim.plan_ayarla(_plan_hesapla(durum.sim.tarih))
+    except Exception:
+        log.exception("Simülasyon hedefleri güncellenemedi")
 
 
 @app.get("/plan")
@@ -120,5 +177,115 @@ def plan(tarih: date | None = None) -> dict:
     if durum.modeller is None:
         raise HTTPException(503, detail=durum.model_hatasi or "Modeller henüz eğitiliyor, birkaç saniye sonra tekrar deneyin.")
     t = _tarih(tarih)
-    saatlik, kaynak = hava_modul.hava_getir(t, durum.senaryo, durum.veri.sehir_saatlik)
-    return plan_olustur(t, saatlik, kaynak, durum.veri, durum.modeller)
+    sim = durum.sim
+    if sim is not None and t == sim.tarih:
+        # Simülasyon günü: bölgelerdeki anlık araç sayısı plana eklenir (eksik araç uyarıları)
+        p = _plan_hesapla(t, sim.mevcut_araclar())
+        sim.plan_ayarla(p)
+        return p
+    return _plan_hesapla(t)
+
+
+# --- Saha ekibi simülasyonu ----------------------------------------------------------
+def _sim() -> Simulasyon:
+    if durum.sim is None:
+        mesaj = durum.model_hatasi or "Simülasyon, modeller eğitildikten sonra başlar; birkaç saniye sonra tekrar deneyin."
+        raise HTTPException(503, detail=mesaj)
+    return durum.sim
+
+
+def _cagir(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except SimHatasi as h:
+        raise HTTPException(h.kod, detail=h.mesaj) from None
+
+
+class GorevIstegi(BaseModel):
+    bolge: int
+    tur: Literal["TAKVİYE", "TOPLAMA", "ŞARJ"]
+    adet: int = Field(ge=1, le=15)
+    calisan_id: int | None = Field(None, description="Boşsa en yakın müsait çalışan atanır")
+    ilgili_uyari_id: str | None = None
+
+
+class GorevGuncelleme(BaseModel):
+    durum: Literal["iptal"] | None = None
+    calisan_id: int | None = Field(None, description="Görevi başka bir müsait çalışana devret")
+
+
+class SimulasyonAyari(BaseModel):
+    hiz_carpani: float | None = Field(None, description="1 gerçek saniye = kaç simülasyon dakikası")
+    duraklat: bool | None = None
+    sifirla: bool = False
+    tarih: date | None = Field(None, description="Sıfırlarken simülasyon günü (varsayılan yarın)")
+
+
+@app.get("/simulasyon")
+def simulasyon() -> dict:
+    return _sim().durum_json()
+
+
+@app.post("/simulasyon")
+def simulasyon_ayarla(ayar: SimulasyonAyari) -> dict:
+    """Örnek: {"hiz_carpani": 20}, {"duraklat": true}, {"sifirla": true}"""
+    sim = _sim()
+    if ayar.sifirla:
+        yeni = _cagir(_simulasyon_kur, ayar.tarih, sim)
+        yeni.duraklatildi = sim.duraklatildi
+        durum.sim = sim = yeni
+    elif ayar.tarih is not None:
+        raise HTTPException(422, detail="Tarih yalnızca sıfırlarken değiştirilebilir: {\"sifirla\": true, \"tarih\": ...}")
+    _cagir(sim.ayarla, hiz=ayar.hiz_carpani, duraklat=ayar.duraklat)
+    return sim.durum_json()
+
+
+@app.get("/calisanlar")
+def calisanlar() -> list[dict]:
+    return _sim().calisanlar_json()
+
+
+@app.get("/calisanlar/{calisan_id}")
+def calisan(calisan_id: int) -> dict:
+    return _cagir(_sim().calisan_json, calisan_id)
+
+
+@app.get("/calisanlar/{calisan_id}/bildirimler")
+def calisan_bildirimleri(calisan_id: int) -> list[dict]:
+    """Çalışanın telefonuna giden bildirimler, en yenisi önce."""
+    return _cagir(_sim().bildirimler_json, calisan_id)
+
+
+@app.get("/gorevler")
+def gorevler(durum: str | None = None) -> list[dict]:
+    """durum: aktif | bekleyen | tamamlanan ya da tekil durumlar (virgülle birden çok)."""
+    return _cagir(_sim().gorevler_json, durum)
+
+
+@app.get("/gorevler/oneri")
+def gorev_onerisi(bolge: int, tur: Literal["TAKVİYE", "TOPLAMA", "ŞARJ"]) -> dict:
+    """Yeni görev formu: bu iş için en yakın müsait çalışan (yoksa null)."""
+    return {"oneri": _cagir(_sim().oneri, bolge, tur)}
+
+
+@app.get("/gorevler/{gorev_id}")
+def gorev(gorev_id: int) -> dict:
+    return _cagir(_sim().gorev_json, gorev_id)
+
+
+@app.post("/gorevler", status_code=201)
+def gorev_olustur(istek: GorevIstegi) -> dict:
+    """Örnek: {"bolge": 3, "tur": "TAKVİYE", "adet": 2}"""
+    return _cagir(_sim().gorev_olustur, istek.bolge, istek.tur, istek.adet, istek.calisan_id,
+                  ilgili_uyari_id=istek.ilgili_uyari_id)
+
+
+@app.patch("/gorevler/{gorev_id}")
+def gorev_guncelle(gorev_id: int, istek: GorevGuncelleme) -> dict:
+    return _cagir(_sim().gorev_guncelle, gorev_id, durum=istek.durum, calisan_id=istek.calisan_id)
+
+
+@app.get("/olaylar")
+def olaylar(sonra: int = 0, calisan_id: int | None = None) -> list[dict]:
+    """`sonra`dan büyük id'li olaylar (uygulama son gördüğü id ile yoklar)."""
+    return _sim().olaylar_json(sonra, calisan_id)

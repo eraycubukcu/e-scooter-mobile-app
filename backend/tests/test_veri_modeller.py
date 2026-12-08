@@ -7,18 +7,8 @@ from fastapi.testclient import TestClient
 from shapely.geometry import Point, Polygon
 
 from app.main import app
-from app.modeller import BOLGE_OZELLIKLER, SEHIR_OZELLIKLER, YOGUN_OZELLIKLER, modelleri_egit, saatlik_ozellik
-from app.veri import bolge_poligonu, veri_yukle
-
-
-@pytest.fixture(scope="module")
-def veri():
-    return veri_yukle()
-
-
-@pytest.fixture(scope="module")
-def modeller(veri):
-    return modelleri_egit(veri)
+from app.modeller import BOLGE_OZELLIKLER, SEHIR_OZELLIKLER, YOGUN_OZELLIKLER, saatlik_ozellik
+from app.veri import bolge_poligonu
 
 
 @pytest.fixture(scope="module")

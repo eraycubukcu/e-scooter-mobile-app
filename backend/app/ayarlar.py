@@ -52,3 +52,24 @@ KULLANIM_TIPI_RENK = {
     "Kampüs / ulaşım": "#C56F05",         # turuncu
 }
 VARSAYILAN_RENK = "#5B6270"
+
+# Bölge modeli girdisi "açık istasyon": son kaç günde kullanılmış istasyonlar sayılır
+AKTIF_ISTASYON_GUN = 30
+
+# --- Saha ekibi simülasyonu (plan.md 3.3) ---------------------------------------
+DEPO_KONUM = (37.8716, 32.4930)          # Alaaddin Tepesi yakını; takviye araçları buradan çıkar
+SIM_BASLANGIC_SAATI = 6                  # simülasyon günü bu saatte başlar
+SIM_VARSAYILAN_HIZ = 1.0                 # 1 gerçek saniye = 1 simülasyon dakikası
+SIM_HIZ_ARALIGI = (0.5, 60.0)
+SIM_TOHUM = 7                            # başlangıç durumları tekrarlanabilir olsun
+CALISAN_HIZ_KMH = 25
+KAMYONET_KAPASITE = 10                   # dağıtım: araç
+SARJ_KAPASITE = 15                       # şarj ekibi: batarya
+DEPO_ISLEM_DK = 8                        # depoda yükleme / boşaltma / batarya alma
+GOREV_SABIT_DK = 4                       # bölgede işe başlama
+GOREV_BIRIM_DK = 1.5                     # araç/batarya başına ek süre
+MOLA_DK = 30
+OLAY_SAKLAMA = 500                       # bellekte tutulan son olay sayısı
+BILDIRIM_SAKLAMA = 50                    # çalışan başına
+BATARYA_UYARI_PAYI = 10                  # ort. batarya < SARJ_ESIGI + 10 → şarj ihtiyacı
+BIRIKIM_ESIGI = 2                        # mevcut − gerekli > 2 → toplama ihtiyacı

@@ -112,9 +112,7 @@ def sehir_saatlik_tahmin(saatlik_hava: pd.DataFrame, takvim: dict, modeller: Mod
 def bolge_tahminleri(gunluk: dict, takvim: dict, veri: Veri, modeller: Modeller) -> dict[int, float]:
     satirlar = []
     for b in veri.bolge_profilleri["bolge"].astype(int):
-        acik = veri.acik_istasyon_ay.get((b, takvim["ay"]))
-        if acik is None:  # o ay veride yoksa istasyon sayısı
-            acik = float(veri.bolge_profilleri.loc[veri.bolge_profilleri["bolge"] == b, "istasyon"].iloc[0])
+        acik = veri.aktif_istasyon.get(b, 0)  # notebook'taki gibi: aktif istasyonu yoksa 0
         satirlar.append({**gunluk, **takvim, "bolge": b, "acik_istasyon": acik})
     X = pd.DataFrame(satirlar)
     tahmin = modeller.bolge.predict(X[BOLGE_OZELLIKLER])
@@ -278,7 +276,7 @@ def plan_olustur(
     return {
         "tarih": tarih.isoformat(),
         "gun_tipi": takvim["gun_tipi"],
-        "takvim": {k: takvim[k] for k in ("hafta_sonu", "tatil", "arife", "okul_donemi")},
+        "takvim": {k: takvim[k] for k in ("is_gunu", "hafta_sonu", "tatil", "arife", "okul_donemi")},
         "hava_kaynagi": hava_kaynagi,
         "varsayimlar": varsayimlar(),
         "sehir": {

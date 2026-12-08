@@ -10,22 +10,10 @@ from fastapi.testclient import TestClient
 
 from app import ayarlar, hava
 from app.main import app, durum
-from app.modeller import modelleri_egit
 from app.plan import (araliklar, bilgi_mesaji, bolge_operasyonu, gunluk_hava, plan_olustur,
                       zaman_ozellik)
-from app.veri import veri_yukle
 
 REFERANS = json.loads((ayarlar.VERI_KLASORU / "plan_20261209.json").read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def veri():
-    return veri_yukle()
-
-
-@pytest.fixture(scope="module")
-def modeller(veri):
-    return modelleri_egit(veri)
 
 
 @pytest.fixture(autouse=True)
@@ -69,9 +57,9 @@ def test_referans_gunu_tam_plan(veri, modeller):
     kis = hava.senaryodan_saatlik(hava.Senaryo(sicaklik_max=-2, sicaklik_min=-12, ruzgar_kmh=3, nem=73))
     plan = plan_olustur(date(2026, 12, 9), kis, "test", veri, modeller)
     assert plan["gun_tipi"] == REFERANS["gun_tipi"]
-    assert plan["sehir"]["toplam_tahmin"] == pytest.approx(REFERANS["sehir"]["toplam_tahmin"], abs=1.0)
+    assert plan["sehir"]["toplam_tahmin"] == pytest.approx(REFERANS["sehir"]["toplam_tahmin"], abs=0.1)
     for p, r in zip(plan["bolgeler"], REFERANS["bolgeler"]):
-        assert p["tahmin_kiralama"] == pytest.approx(r["tahmin_kiralama"], abs=0.5)
+        assert p["tahmin_kiralama"] == pytest.approx(r["tahmin_kiralama"], abs=0.05)
         for alan in ("gerekli_arac", "tepe_saat", "hazir_olma_saati", "beklenen_net_akis", "gun_ici_sarj_degisimi"):
             assert p[alan] == r[alan], (p["bolge"], alan)
 
