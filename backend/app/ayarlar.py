@@ -45,9 +45,10 @@ HAVA_ONBELLEK_SN = 30 * 60
 HAVA_HATA_ONBELLEK_SN = 60
 
 # --- Harita ----------------------------------------------------------------
+# Tasarım paleti (mobil/src/tema.ts ile aynı)
 KULLANIM_TIPI_RENK = {
-    "Şehir içi / mahalle": "#2e7d32",   # yeşil
-    "Gezinti (park ve yurt)": "#1565c0",  # mavi
-    "Kampüs / ulaşım": "#ef6c00",       # turuncu
+    "Şehir içi / mahalle": "#2F7D4F",     # yeşil
+    "Gezinti (park ve yurt)": "#2563EB",  # mavi
+    "Kampüs / ulaşım": "#C56F05",         # turuncu
 }
-VARSAYILAN_RENK = "#757575"
+VARSAYILAN_RENK = "#5B6270"

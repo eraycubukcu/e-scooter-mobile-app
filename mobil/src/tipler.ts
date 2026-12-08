@@ -20,6 +20,8 @@ export type Saglik = {
     egitim_suresi_sn: number;
   } | null;
   veri_tarih_araligi: { baslangic: string; bitis: string };
+  bolge_sayisi: number;
+  istasyon_sayisi: number;
   varsayimlar: Varsayimlar;
 };
 

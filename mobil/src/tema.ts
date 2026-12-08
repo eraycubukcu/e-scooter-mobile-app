@@ -1,22 +1,133 @@
-// GEÇİCİ tema: yalnızca okunabilirlik için sade değerler.
-// Görsel tasarım, kullanıcının vereceği referansla ayrıca yapılacak; tüm renk ve
-// ölçüler burada toplandığı için o aşamada yalnızca bu dosya değişecek.
+// Tasarım sistemi: "Konya Mikromobilite Operasyon Uygulaması.html" referansından.
+// Tüm renk, yazı ve ölçüler burada; ekranlar yalnızca buradan okur.
 
 export const renk = {
-  arkaplan: '#f5f5f5',
-  yuzey: '#ffffff',
-  metin: '#212121',
-  ikincilMetin: '#616161',
-  kenar: '#e0e0e0',
-  vurgu: '#1565c0',
-  basari: '#2e7d32',
-  uyari: '#ef6c00',
-  hata: '#c62828',
-  hataArkaplan: '#ffebee',
+  // Zemin ve yüzeyler
+  arkaplan: '#F3F4F1',
+  yuzey: '#FFFFFF',
+  yuzeyIkincil: '#F3F4F1', // kart içi kutucuklar
+  segmentZemin: '#EEF0EB',
+  girdiZemin: '#FAFAF8',
+  haritaZemin: '#E9EBE5',
+
+  // Metin
+  metin: '#14181F',
+  metinIkincil: '#5B6270',
+  metinUcuncul: '#3F4652',
+  metinSoluk: '#9097A0',
+
+  // Çizgiler
+  kenar: '#E3E5E0',
+  kenarGuclu: '#D3D6CF',
+  kenarGirdi: '#C9CDC5',
+  ayirici: '#EEF0EB',
+
+  // Ana renk (koyu teal)
+  ana: '#0F5F57',
+  anaKoyu: '#0A4540',
+  anaAcik: '#E8F2F0',
+  anaKenar: '#CFE2DE',
+
+  // Durum renkleri
+  basari: '#2F9E5F',
+  basariYazi: '#1F6B43',
+  basariZemin: '#E7F4EE',
+  hata: '#C2361F',
+  hataYazi: '#8E2413',
+  hataZemin: '#FDECE8',
+  hataKenar: '#F2C9BF',
+  hataKenarAcik: '#E4B4A8',
+  bilgi: '#2563EB',
+  bilgiYazi: '#1D4FC4',
+  bilgiZemin: '#EAF0FD',
+  bilgiKenar: '#CFDDF8',
+  uyari: '#B97A00',
+  uyariYazi: '#8A4B00',
+  uyariZemin: '#FCEBD5',
+  uyariKenar: '#F1D3A8',
+  mor: '#6D4FC2',
+  morYazi: '#4B3396',
+  morZemin: '#F1EDFB',
+  morKenar: '#DCD2F4',
+  notr: '#5E636B',
+  notrZemin: '#EEF0EB',
+
+  golge: '#14181F',
 };
 
-export const bosluk = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };
+export const font = {
+  normal: 'Inter_400Regular',
+  orta: 'Inter_500Medium',
+  yariKalin: 'Inter_600SemiBold',
+  kalin: 'Inter_700Bold',
+  baslik: 'SpaceGrotesk_700Bold',
+  baslikOrta: 'SpaceGrotesk_600SemiBold',
+};
 
-export const yaziBoyutu = { kucuk: 12, normal: 14, buyuk: 16, baslik: 18 };
+export const bosluk = { xxs: 2, xs: 4, s: 8, m: 10, l: 12, xl: 14, xxl: 16, xxxl: 24 };
 
-export const kose = 8;
+export const kose = { kucuk: 6, rozet: 8, kutu: 10, kart: 12, bolum: 14, sayfa: 18, tam: 999 };
+
+export const golge = {
+  kart: {
+    shadowColor: renk.golge,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  buton: {
+    shadowColor: renk.golge,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  panel: {
+    shadowColor: renk.golge,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 12,
+  },
+};
+
+// --- Bölge kullanım tipleri -------------------------------------------------
+export type TipRenkleri = { kisa: string; cizgi: string; dolgu: string; rozetZemin: string; rozetYazi: string };
+
+const TIPLER: Record<string, TipRenkleri> = {
+  'Şehir içi / mahalle': {
+    kisa: 'Şehir içi', cizgi: '#2F7D4F', dolgu: 'rgba(47,125,79,0.16)', rozetZemin: '#E7F4EE', rozetYazi: '#1F6B43',
+  },
+  'Gezinti (park ve yurt)': {
+    kisa: 'Gezinti', cizgi: '#2563EB', dolgu: 'rgba(37,99,235,0.14)', rozetZemin: '#EAF0FD', rozetYazi: '#1D4FC4',
+  },
+  'Kampüs / ulaşım': {
+    kisa: 'Kampüs', cizgi: '#C56F05', dolgu: 'rgba(224,138,30,0.18)', rozetZemin: '#FCEBD5', rozetYazi: '#8A4B00',
+  },
+};
+
+export function tipRenkleri(kullanimTipi: string, yedekRenk = renk.notr): TipRenkleri {
+  return (
+    TIPLER[kullanimTipi] ?? {
+      kisa: kullanimTipi.split(/[\s/(]/)[0], cizgi: yedekRenk, dolgu: 'rgba(91,98,112,0.14)', rozetZemin: renk.notrZemin, rozetYazi: renk.notr,
+    }
+  );
+}
+
+/** Araç eksikliği olan bölge: kırmızı kesik kenar */
+export const eksikBolge = { cizgi: renk.hata, rozetZemin: renk.hataZemin, rozetYazi: renk.hataYazi, kesik: [7, 4] };
+
+// --- Uyarı türleri --------------------------------------------------------------
+export type UyariRenkleri = { zemin: string; yazi: string; kenar: string };
+
+export const uyariRenkleri: Record<string, UyariRenkleri> = {
+  DAĞITIM: { zemin: renk.hataZemin, yazi: renk.hataYazi, kenar: renk.hataKenar },
+  HAVA: { zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, kenar: renk.bilgiKenar },
+  ŞARJ: { zemin: renk.uyariZemin, yazi: renk.uyariYazi, kenar: renk.uyariKenar },
+  YOĞUN: { zemin: renk.morZemin, yazi: renk.morYazi, kenar: renk.morKenar },
+  BİLGİ: { zemin: renk.anaAcik, yazi: renk.ana, kenar: renk.anaKenar },
+};
+
+// --- Grafik -----------------------------------------------------------------------
+export const grafik = { normal: renk.ana, yogun: renk.hata };

@@ -65,6 +65,8 @@ def saglik() -> dict:
         "model_hatasi": durum.model_hatasi,
         "modeller": durum.modeller.ozet() if durum.modeller else None,
         "veri_tarih_araligi": durum.veri.tarih_araligi(),
+        "bolge_sayisi": len(durum.veri.bolgeler),
+        "istasyon_sayisi": len(durum.veri.istasyonlar),
         "varsayimlar": varsayimlar(),
     }
 

@@ -1,5 +1,5 @@
-// Global durum: API adresi, bağlantı durumu, plan günü.
-// Sonraki aşamalarda plan, bölgeler, çalışanlar, görevler ve olaylar da buraya eklenecek.
+// Global durum: API adresi, bağlantı, plan ve bölge verisi, kullanıcı tercihleri.
+// Sonraki aşamalarda çalışanlar, görevler ve olaylar da buraya eklenecek.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
@@ -7,11 +7,14 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AppState } from 'react-native';
 
 import { api, hataMesaji } from './api';
-import type { PlanGunu, Saglik } from './tipler';
+import { planTarihi as tarihHesapla } from './bicim';
+import type { Bolge, Hava, Istasyon, Plan, PlanGunu, Saglik, Senaryo } from './tipler';
 
 const ANAHTAR_ADRES = 'api_adresi';
 const ANAHTAR_PLAN_GUNU = 'plan_gunu';
+const ANAHTAR_BILDIRIM = 'bildirim_acik';
 const SAGLIK_ARALIGI_MS = 5000;
+const PLAN_ARALIGI_MS = 10 * 60 * 1000;
 const BACKEND_PORT = 8000;
 
 export type BaglantiDurumu = 'bilinmiyor' | 'bagli' | 'yok';
@@ -24,8 +27,31 @@ type Baglam = {
   saglik: Saglik | null;
   sonHata: string | null;
   yenile: () => Promise<void>;
+
+  // Plan
   planGunu: PlanGunu;
   planGunuDegistir: (gun: PlanGunu) => Promise<void>;
+  planTarihi: string;
+  plan: Plan | null;
+  hava: Hava | null;
+  planYukleniyor: boolean;
+  planHatasi: string | null;
+  planYenile: () => Promise<void>;
+  senaryoAyarla: (s: Senaryo | null) => Promise<void>;
+  senaryoIsleniyor: boolean;
+
+  // Harita verisi
+  bolgeler: Bolge[];
+  istasyonlar: Istasyon[] | null;
+  istasyonlariYukle: () => Promise<void>;
+
+  // Ekranlar arası seçim (Plan → "Haritada göster")
+  seciliBolge: number | null;
+  setSeciliBolge: (b: number | null) => void;
+
+  // Tercihler
+  bildirimAcik: boolean;
+  bildirimDegistir: (acik: boolean) => Promise<void>;
 };
 
 const BaglamNesnesi = createContext<Baglam | null>(null);
@@ -43,9 +69,20 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [saglik, setSaglik] = useState<Saglik | null>(null);
   const [sonHata, setSonHata] = useState<string | null>(null);
   const [planGunu, setPlanGunu] = useState<PlanGunu>('yarin');
+  const [bildirimAcik, setBildirimAcik] = useState(true);
 
-  // Eski bir isteğin yanıtı, adres değiştikten sonra gelirse yok sayılsın
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [hava, setHava] = useState<Hava | null>(null);
+  const [planYukleniyor, setPlanYukleniyor] = useState(false);
+  const [planHatasi, setPlanHatasi] = useState<string | null>(null);
+  const [senaryoIsleniyor, setSenaryoIsleniyor] = useState(false);
+  const [bolgeler, setBolgeler] = useState<Bolge[]>([]);
+  const [istasyonlar, setIstasyonlar] = useState<Istasyon[] | null>(null);
+  const [seciliBolge, setSeciliBolge] = useState<number | null>(null);
+
+  // Eski bir isteğin yanıtı, adres/tarih değiştikten sonra gelirse yok sayılsın
   const adresRef = useRef(apiAdresi);
+  const planTarihiRef = useRef('');
   useEffect(() => {
     adresRef.current = apiAdresi;
   }, [apiAdresi]);
@@ -53,9 +90,10 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [adres, gun] = await AsyncStorage.multiGet([ANAHTAR_ADRES, ANAHTAR_PLAN_GUNU]);
-        if (adres[1]) setApiAdresi(adres[1]);
-        if (gun[1] === 'bugun' || gun[1] === 'yarin') setPlanGunu(gun[1]);
+        const kayit = Object.fromEntries(await AsyncStorage.multiGet([ANAHTAR_ADRES, ANAHTAR_PLAN_GUNU, ANAHTAR_BILDIRIM]));
+        if (kayit[ANAHTAR_ADRES]) setApiAdresi(kayit[ANAHTAR_ADRES]);
+        if (kayit[ANAHTAR_PLAN_GUNU] === 'bugun' || kayit[ANAHTAR_PLAN_GUNU] === 'yarin') setPlanGunu(kayit[ANAHTAR_PLAN_GUNU]);
+        if (kayit[ANAHTAR_BILDIRIM] != null) setBildirimAcik(kayit[ANAHTAR_BILDIRIM] === '1');
       } catch {
         // Depolama okunamazsa varsayılanlarla devam
       } finally {
@@ -64,6 +102,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // --- Sağlık yoklaması ---------------------------------------------------------
   const yenile = useCallback(async () => {
     const adres = adresRef.current;
     try {
@@ -79,14 +118,117 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Sağlık yoklaması: uygulama ön plandayken 5 sn'de bir
+  useOnPlandaTekrarla(hazir, SAGLIK_ARALIGI_MS, yenile, apiAdresi);
+
+  // --- Plan ---------------------------------------------------------------------------
+  const modelHazir = baglanti === 'bagli' && !!saglik?.model_yuklendi;
+  const planTarihi = tarihHesapla(planGunu);
   useEffect(() => {
-    if (!hazir) return;
+    planTarihiRef.current = planTarihi;
+  }, [planTarihi]);
+
+  const planYenile = useCallback(async () => {
+    const adres = adresRef.current;
+    const tarih = planTarihiRef.current;
+    setPlanYukleniyor(true);
+    try {
+      const [p, h] = await Promise.all([api.plan(adres, tarih), api.hava(adres, tarih)]);
+      if (adresRef.current !== adres || planTarihiRef.current !== tarih) return;
+      setPlan(p);
+      setHava(h);
+      setPlanHatasi(null);
+    } catch (e) {
+      if (adresRef.current !== adres) return;
+      setPlanHatasi(hataMesaji(e));
+    } finally {
+      setPlanYukleniyor(false);
+    }
+  }, []);
+
+  // Model hazırken, adres veya tarih değişince hemen; sonra 10 dk'da bir (yalnızca ön planda)
+  useOnPlandaTekrarla(modelHazir, PLAN_ARALIGI_MS, planYenile, `${apiAdresi}|${planTarihi}`);
+
+  const senaryoAyarla = useCallback(
+    async (senaryo: Senaryo | null) => {
+      setSenaryoIsleniyor(true);
+      try {
+        if (senaryo) await api.senaryoAyarla(adresRef.current, senaryo);
+        else await api.senaryoKaldir(adresRef.current);
+        await planYenile();
+      } catch (e) {
+        setPlanHatasi(hataMesaji(e));
+      } finally {
+        setSenaryoIsleniyor(false);
+      }
+    },
+    [planYenile],
+  );
+
+  // --- Bölgeler ve istasyonlar (adres başına bir kez) ---------------------------------
+  useEffect(() => {
+    if (baglanti !== 'bagli') return;
+    const adres = apiAdresi;
+    api.bolgeler(adres)
+      .then((b) => adresRef.current === adres && setBolgeler(b))
+      .catch(() => undefined); // bağlantı bandı zaten hatayı gösteriyor
+  }, [baglanti, apiAdresi]);
+
+  const istasyonlariYukle = useCallback(async () => {
+    if (istasyonlar) return;
+    const adres = adresRef.current;
+    const liste = await api.istasyonlar(adres);
+    if (adresRef.current === adres) setIstasyonlar(liste);
+  }, [istasyonlar]);
+
+  // --- Ayar değiştiriciler -------------------------------------------------------------
+  const apiAdresiniKaydet = useCallback(async (adres: string) => {
+    setApiAdresi(adres);
+    setBaglanti('bilinmiyor');
+    setSaglik(null);
+    setPlan(null);
+    setHava(null);
+    setBolgeler([]);
+    setIstasyonlar(null);
+    await AsyncStorage.setItem(ANAHTAR_ADRES, adres);
+  }, []);
+
+  const planGunuDegistir = useCallback(async (gun: PlanGunu) => {
+    setPlanGunu(gun);
+    setPlan(null);
+    setHava(null);
+    await AsyncStorage.setItem(ANAHTAR_PLAN_GUNU, gun);
+  }, []);
+
+  const bildirimDegistir = useCallback(async (acik: boolean) => {
+    setBildirimAcik(acik);
+    await AsyncStorage.setItem(ANAHTAR_BILDIRIM, acik ? '1' : '0');
+  }, []);
+
+  const deger = useMemo<Baglam>(
+    () => ({
+      hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
+      planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
+      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, bildirimAcik, bildirimDegistir,
+    }),
+    [
+      hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
+      planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
+      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, bildirimAcik, bildirimDegistir,
+    ],
+  );
+
+  return <BaglamNesnesi.Provider value={deger}>{children}</BaglamNesnesi.Provider>;
+}
+
+/** Uygulama ön plandayken `fn`'i hemen ve her `ms`'de bir çalıştırır; `anahtar` değişince yeniden başlar. */
+function useOnPlandaTekrarla(etkin: boolean, ms: number, fn: () => void, anahtar: unknown) {
+  useEffect(() => {
+    if (!etkin) return;
     let aralik: ReturnType<typeof setInterval> | null = null;
     const baslat = () => {
       if (aralik) return;
-      yenile();
-      aralik = setInterval(yenile, SAGLIK_ARALIGI_MS);
+      fn();
+      aralik = setInterval(fn, ms);
     };
     const durdur = () => {
       if (aralik) clearInterval(aralik);
@@ -98,26 +240,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       durdur();
       abonelik.remove();
     };
-  }, [hazir, apiAdresi, yenile]);
-
-  const apiAdresiniKaydet = useCallback(async (adres: string) => {
-    setApiAdresi(adres);
-    setBaglanti('bilinmiyor');
-    setSaglik(null);
-    await AsyncStorage.setItem(ANAHTAR_ADRES, adres);
-  }, []);
-
-  const planGunuDegistir = useCallback(async (gun: PlanGunu) => {
-    setPlanGunu(gun);
-    await AsyncStorage.setItem(ANAHTAR_PLAN_GUNU, gun);
-  }, []);
-
-  const deger = useMemo<Baglam>(
-    () => ({ hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile, planGunu, planGunuDegistir }),
-    [hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile, planGunu, planGunuDegistir],
-  );
-
-  return <BaglamNesnesi.Provider value={deger}>{children}</BaglamNesnesi.Provider>;
+  }, [etkin, ms, fn, anahtar]);
 }
 
 export function useBaglam(): Baglam {

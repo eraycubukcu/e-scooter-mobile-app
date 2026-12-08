@@ -1,13 +1,20 @@
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BaglamSaglayici } from './src/baglam';
+import { Ikon, IkonAdi } from './src/bilesenler/Ikon';
 import { AyarlarEkrani } from './src/ekranlar/AyarlarEkrani';
+import { CalisanlarEkrani } from './src/ekranlar/CalisanlarEkrani';
+import { GorevlerEkrani } from './src/ekranlar/GorevlerEkrani';
 import { HaritaEkrani } from './src/ekranlar/HaritaEkrani';
-import { YerTutucu } from './src/ekranlar/YerTutucu';
-import { renk } from './src/tema';
+import { PlanEkrani } from './src/ekranlar/PlanEkrani';
+import { font, renk } from './src/tema';
 
 export type SekmeParametreleri = {
   Harita: undefined;
@@ -19,37 +26,57 @@ export type SekmeParametreleri = {
 
 const Sekme = createBottomTabNavigator<SekmeParametreleri>();
 
-const PlanEkrani = () => (
-  <YerTutucu baslik="Plan ve uyarılar" asama={9} icerik="Saatlik tahmin grafiği, uyarı kartları, bölge tablosu ve senaryo butonu." />
-);
-const GorevlerEkrani = () => (
-  <YerTutucu baslik="Görevler" asama={6} icerik="Aktif / bekleyen / tamamlanan görevler, yeni görev formu ve otomatik mod anahtarı." />
-);
-const CalisanlarEkrani = () => (
-  <YerTutucu baslik="Çalışanlar" asama={6} icerik="Çalışan listesi ve çalışan gözünden bildirim ekranı." />
-);
+const SEKME_IKONU: Record<keyof SekmeParametreleri, IkonAdi> = {
+  Harita: 'harita',
+  Plan: 'plan',
+  Gorevler: 'gorevler',
+  Calisanlar: 'calisanlar',
+  Ayarlar: 'ayarlar',
+};
+
+const TEMA = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: renk.arkaplan, primary: renk.ana, card: renk.yuzey, border: renk.kenar } };
+
+function Sekmeler() {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <Sekme.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false, // her ekran kendi başlığını çiziyor
+        tabBarIcon: ({ color }) => <Ikon ad={SEKME_IKONU[route.name]} boyut={22} renk={color} />,
+        tabBarActiveTintColor: renk.ana,
+        tabBarInactiveTintColor: renk.metinIkincil,
+        tabBarLabelStyle: { fontFamily: font.yariKalin, fontSize: 11, marginTop: 2 },
+        tabBarStyle: { height: 64 + bottom, paddingTop: 8, backgroundColor: renk.yuzey, borderTopColor: renk.kenar, borderTopWidth: 1 },
+      })}
+    >
+      <Sekme.Screen name="Harita" component={HaritaEkrani} />
+      <Sekme.Screen name="Plan" component={PlanEkrani} />
+      <Sekme.Screen name="Gorevler" component={GorevlerEkrani} options={{ title: 'Görevler' }} />
+      <Sekme.Screen name="Calisanlar" component={CalisanlarEkrani} options={{ title: 'Çalışanlar' }} />
+      <Sekme.Screen name="Ayarlar" component={AyarlarEkrani} />
+    </Sekme.Navigator>
+  );
+}
 
 export default function App() {
+  const [fontlarHazir, fontHatasi] = useFonts({
+    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold,
+  });
+
+  // Fontlar yüklenemezse sistem fontuyla devam edilir
+  if (!fontlarHazir && !fontHatasi) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: renk.arkaplan }}>
+        <ActivityIndicator color={renk.ana} />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <BaglamSaglayici>
-        <NavigationContainer>
-          <Sekme.Navigator
-            screenOptions={{
-              // İkonlar ve görsel tasarım, kullanıcının referansıyla sonra eklenecek
-              tabBarIcon: () => null,
-              tabBarIconStyle: { display: 'none' },
-              tabBarLabelStyle: { fontSize: 13 },
-              tabBarActiveTintColor: renk.vurgu,
-              tabBarInactiveTintColor: renk.ikincilMetin,
-            }}
-          >
-            <Sekme.Screen name="Harita" component={HaritaEkrani} />
-            <Sekme.Screen name="Plan" component={PlanEkrani} />
-            <Sekme.Screen name="Gorevler" component={GorevlerEkrani} options={{ title: 'Görevler' }} />
-            <Sekme.Screen name="Calisanlar" component={CalisanlarEkrani} options={{ title: 'Çalışanlar' }} />
-            <Sekme.Screen name="Ayarlar" component={AyarlarEkrani} />
-          </Sekme.Navigator>
+        <NavigationContainer theme={TEMA}>
+          <Sekmeler />
         </NavigationContainer>
         <StatusBar style="dark" />
       </BaglamSaglayici>

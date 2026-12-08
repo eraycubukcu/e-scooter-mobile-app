@@ -1,23 +1,237 @@
-import { useBaglam } from '../baglam';
-import { EkranKabi } from '../bilesenler/EkranKabi';
-import { Kart, Satir } from '../bilesenler/Kart';
-import { YerTutucu } from './YerTutucu';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import MapView, { Circle, LatLng, MapStyleElement, Marker, Polygon } from 'react-native-maps';
 
-// Aşama 4'te: Konya haritası, bölge poligonları, rozetler, hava kartı ve bölge paneli.
+import { useBaglam } from '../baglam';
+import { hataMesaji } from '../api';
+import { tarihKisa } from '../bicim';
+import { BaglantiBandi, BaglantiRozeti, EkranBasligi } from '../bilesenler/EkranKabi';
+import { BolgePaneli } from '../bilesenler/BolgePaneli';
+import { HavaKarti } from '../bilesenler/HavaKarti';
+import { Ikon } from '../bilesenler/Ikon';
+import { Metin } from '../bilesenler/Temel';
+import { bosluk, eksikBolge, golge, kose, renk, tipRenkleri } from '../tema';
+import type { Bolge, BolgePlani } from '../tipler';
+
+const KONYA = { latitude: 37.93, longitude: 32.49, latitudeDelta: 0.22, longitudeDelta: 0.22 };
+// Hava kartı üstte, butonlar sağda: bölgeler bunların altında kalmasın
+const KENAR = { top: 120, right: 72, bottom: 48, left: 32 };
+
+const nokta = ([latitude, longitude]: [number, number]): LatLng => ({ latitude, longitude });
+
 export function HaritaEkrani() {
-  const { saglik, baglanti } = useBaglam();
-  if (baglanti !== 'bagli' || !saglik) {
-    return <YerTutucu baslik="Harita" asama={4} icerik="Konya haritası, bölgeler, tahminler ve çalışanlar." />;
-  }
+  const {
+    bolgeler, plan, hava, baglanti, seciliBolge, setSeciliBolge, istasyonlar, istasyonlariYukle,
+  } = useBaglam();
+  const harita = useRef<MapView>(null);
+  const [haritaHazir, setHaritaHazir] = useState(false);
+  const [istasyonKatmani, setIstasyonKatmani] = useState(false);
+
+  const planBolge = useMemo(() => new Map(plan?.bolgeler.map((b) => [b.bolge, b]) ?? []), [plan]);
+
+  // Seçili bölge yoksa: en çok eksiği olan, yoksa en yüksek tahminli
+  const varsayilan = useMemo(() => {
+    if (!plan?.bolgeler.length) return bolgeler[0]?.bolge ?? null;
+    return [...plan.bolgeler].sort((a, b) => (b.eksik_arac ?? 0) - (a.eksik_arac ?? 0) || b.tahmin_kiralama - a.tahmin_kiralama)[0].bolge;
+  }, [plan, bolgeler]);
+  const secili = bolgeler.find((b) => b.bolge === (seciliBolge ?? varsayilan)) ?? null;
+
+  const tumunuGoster = useCallback(() => {
+    const noktalar = bolgeler.flatMap((b) => b.poligon.map(nokta));
+    if (noktalar.length) harita.current?.fitToCoordinates(noktalar, { edgePadding: KENAR, animated: true });
+  }, [bolgeler]);
+
+  // İlk açılışta tüm bölgeleri sığdır
+  const sigdirildi = useRef(false);
+  useEffect(() => {
+    if (haritaHazir && bolgeler.length && !sigdirildi.current) {
+      sigdirildi.current = true;
+      tumunuGoster();
+    }
+  }, [haritaHazir, bolgeler, tumunuGoster]);
+
+  // Başka ekrandan (Plan → "Haritada göster") bölge seçilince ona odaklan
+  useEffect(() => {
+    if (!haritaHazir || seciliBolge == null) return;
+    const b = bolgeler.find((x) => x.bolge === seciliBolge);
+    if (b) harita.current?.fitToCoordinates(b.poligon.map(nokta), { edgePadding: { ...KENAR, top: 160, bottom: 80 }, animated: true });
+  }, [seciliBolge, haritaHazir, bolgeler]);
+
+  const katmanDegistir = async () => {
+    const yeni = !istasyonKatmani;
+    setIstasyonKatmani(yeni);
+    if (yeni) {
+      try {
+        await istasyonlariYukle();
+      } catch (e) {
+        setIstasyonKatmani(false);
+        Alert.alert('İstasyonlar yüklenemedi', hataMesaji(e));
+      }
+    }
+  };
+
+  const altBaslik = plan
+    ? `${tarihKisa(plan.tarih)} planı · ${plan.gun_tipi}${plan.hava_kaynagi === 'Senaryo' ? ' · senaryo' : ''}`
+    : baglanti === 'yok' ? 'Sunucu bekleniyor' : 'Plan yükleniyor…';
+
   return (
-    <EkranKabi>
-      <Kart baslik="Sunucuya bağlı">
-        <Satir etiket="Durum" deger={saglik.durum} />
-        <Satir etiket="Veri" deger={`${saglik.veri_tarih_araligi.baslangic} – ${saglik.veri_tarih_araligi.bitis}`} />
-      </Kart>
-      <Kart baslik="Harita">
-        <Satir etiket="Durum" deger="Aşama 4'te yapılacak" />
-      </Kart>
-    </EkranKabi>
+    <View style={s.kap}>
+      <EkranBasligi baslik="Konya Operasyon" altBaslik={altBaslik} sag={<BaglantiRozeti />} />
+      <BaglantiBandi />
+      <View style={s.haritaAlani}>
+        <MapView
+          ref={harita}
+          style={StyleSheet.absoluteFill}
+          initialRegion={KONYA}
+          onMapReady={() => setHaritaHazir(true)}
+          mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
+          customMapStyle={Platform.OS === 'android' ? SOLUK_HARITA : undefined}
+          showsPointsOfInterests={false}
+          showsCompass={false}
+          toolbarEnabled={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+        >
+          {bolgeler.map((b) => (
+            <BolgeKatmani key={b.bolge} bolge={b} plan={planBolge.get(b.bolge)} secili={secili?.bolge === b.bolge} onSec={setSeciliBolge} />
+          ))}
+          {istasyonKatmani && istasyonlar?.map((i) => {
+            const b = bolgeler.find((x) => x.bolge === i.bolge);
+            const r = tipRenkleri(b?.kullanim_tipi ?? '', b?.renk).cizgi;
+            return (
+              <Circle
+                key={i.kod}
+                center={{ latitude: i.enlem, longitude: i.boylam }}
+                radius={70}
+                fillColor={`${r}CC`}
+                strokeColor={renk.yuzey}
+                strokeWidth={1.5}
+                zIndex={5}
+              />
+            );
+          })}
+        </MapView>
+
+        {baglanti !== 'yok' ? (
+          <View style={s.havaKap} pointerEvents="box-none">
+            <HavaKarti hava={hava} kiralama={plan?.sehir.toplam_tahmin ?? null} />
+          </View>
+        ) : null}
+
+        <View style={s.butonlar}>
+          <HaritaButonu ikon="hedef" etiket="Tüm bölgeleri göster" onPress={tumunuGoster} />
+          <HaritaButonu ikon="katmanlar" etiket={istasyonKatmani ? 'İstasyonları gizle' : 'İstasyonları göster'} onPress={katmanDegistir} aktif={istasyonKatmani} />
+        </View>
+      </View>
+
+      {secili ? (
+        <BolgePaneli
+          bolge={secili}
+          plan={planBolge.get(secili.bolge)}
+          onGorevOlustur={() =>
+            Alert.alert('Görev oluştur', `Bölge ${secili.bolge} için görev formu, saha ekibi simülasyonuyla birlikte (Aşama 5–6) gelecek.`)
+          }
+        />
+      ) : null}
+    </View>
   );
 }
+
+function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: BolgePlani | undefined; secili: boolean; onSec: (b: number) => void }) {
+  const tip = tipRenkleri(bolge.kullanim_tipi, bolge.renk);
+  const eksik = (plan?.eksik_arac ?? 0) > 0;
+  const etiket = plan
+    ? plan.mevcut_arac != null ? `B${bolge.bolge} · ${plan.mevcut_arac}/${plan.gerekli_arac}` : `B${bolge.bolge} · ${plan.gerekli_arac} araç`
+    : `B${bolge.bolge}`;
+
+  // Android: özel işaretçi görünümü yalnızca içerik değişince yeniden çizilsin
+  const [izle, setIzle] = useState(true);
+  const [oncekiAnahtar, setOncekiAnahtar] = useState(`${etiket}|${eksik}|${secili}`);
+  const anahtar = `${etiket}|${eksik}|${secili}`;
+  if (anahtar !== oncekiAnahtar) {
+    setOncekiAnahtar(anahtar);
+    setIzle(true);
+  }
+  useEffect(() => {
+    if (!izle) return;
+    const t = setTimeout(() => setIzle(false), 600);
+    return () => clearTimeout(t);
+  }, [izle]);
+
+  return (
+    <>
+      <Polygon
+        coordinates={bolge.poligon.map(nokta)}
+        fillColor={tip.dolgu}
+        strokeColor={eksik ? eksikBolge.cizgi : tip.cizgi}
+        strokeWidth={secili ? 3.5 : eksik ? 2.5 : 2}
+        lineDashPattern={eksik ? eksikBolge.kesik : undefined}
+        tappable
+        onPress={() => onSec(bolge.bolge)}
+        zIndex={secili ? 2 : 1}
+      />
+      <Marker
+        coordinate={nokta(bolge.merkez as [number, number])}
+        anchor={{ x: 0.5, y: 0.5 }}
+        onPress={() => onSec(bolge.bolge)}
+        tracksViewChanges={izle}
+        zIndex={10}
+        accessibilityLabel={`Bölge ${bolge.bolge}, ${etiket}`}
+      >
+        <View
+          style={[
+            s.rozet,
+            { borderColor: eksik ? eksikBolge.cizgi : tip.cizgi, backgroundColor: eksik ? eksikBolge.rozetZemin : renk.yuzey },
+            secili && s.rozetSecili,
+          ]}
+        >
+          <Metin agirlik="kalin" boyut={12} renk={eksik ? eksikBolge.rozetYazi : renk.metin}>{etiket}</Metin>
+        </View>
+      </Marker>
+    </>
+  );
+}
+
+function HaritaButonu({ ikon, etiket, onPress, aktif }: { ikon: 'hedef' | 'katmanlar'; etiket: string; onPress: () => void; aktif?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={etiket}
+      accessibilityState={{ selected: !!aktif }}
+      style={({ pressed }) => [s.haritaButonu, aktif && { backgroundColor: renk.anaAcik }, pressed && { opacity: 0.7 }]}
+    >
+      <Ikon ad={ikon} boyut={20} renk={aktif ? renk.ana : renk.metin} />
+    </Pressable>
+  );
+}
+
+// Google Maps (Android) için tasarımdaki soluk zemin: gri arazi, beyaz yollar, sade etiketler
+const SOLUK_HARITA: MapStyleElement[] = [
+  { elementType: 'geometry', stylers: [{ color: '#E9EBE5' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#5B6270' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#F3F4F1' }] },
+  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ visibility: 'on' }, { color: '#D6E7CF' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#9097A0' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
+  { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#D3D6CF' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit.line', elementType: 'geometry', stylers: [{ visibility: 'on' }, { color: '#B9A6E8' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#CFE2DE' }] },
+  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#D3D6CF' }] },
+];
+
+const s = StyleSheet.create({
+  kap: { flex: 1, backgroundColor: renk.arkaplan },
+  haritaAlani: { flex: 1, backgroundColor: renk.haritaZemin },
+  havaKap: { position: 'absolute', top: bosluk.l, left: bosluk.l, right: bosluk.l },
+  butonlar: { position: 'absolute', right: bosluk.l, top: 104, gap: bosluk.s },
+  haritaButonu: {
+    width: 44, height: 44, borderRadius: kose.kart, backgroundColor: renk.yuzey, alignItems: 'center', justifyContent: 'center', ...golge.buton,
+  },
+  rozet: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: kose.tam, borderWidth: 2 },
+  rozetSecili: { transform: [{ scale: 1.08 }] },
+});
