@@ -271,3 +271,86 @@ def test_hiz_ve_sifirlama(istemci):
     assert s["hiz_carpani"] == 20 and s["duraklatildi"] and s["gorev_durumlari"] == {}
     assert s["saat_metni"] == f"{ayarlar.SIM_BASLANGIC_SAATI:02d}:00"
     assert s["son_olay_id"] > once["son_olay_id"]  # olay numaraları sıfırlanmaz
+
+
+# --- Aşama 8: otomatik mod ---------------------------------------------------------------
+def _acik_gorevler(sim):
+    return [g for g in sim.gorevler.values() if g.durum not in ("tamamlandı", "iptal")]
+
+
+def test_otomatik_ihtiyaclari_gorevlere_cevirir(sim):
+    # Başlangıçta iki bölgede araç eksik; bir bölgenin bataryası sınırın altına çekilir
+    dusuk = next(d for d in sim.bolgeler.values() if not d.eksik and d.mevcut)
+    dusuk.batarya = ayarlar.SARJ_ESIGI
+    ihtiyac = sim._ihtiyaclar()
+    assert sum(tur == "TAKVİYE" for tur, _, _ in ihtiyac) == 2
+    assert ("ŞARJ", dusuk.bolge, min(dusuk.mevcut, ayarlar.SARJ_KAPASITE)) in ihtiyac
+
+    sim.otomatik_ayarla(True)
+    gorevler = _acik_gorevler(sim)
+    assert len(gorevler) == len(ihtiyac)
+    assert all(g.kaynak == "otomatik" for g in gorevler)
+    # Her eksik bölgeye eksik kadar takviye
+    for g in gorevler:
+        d = sim.bolgeler[g.bolge]
+        if g.tur == "TAKVİYE":
+            assert g.adet == min(d.eksik, ayarlar.KAMYONET_KAPASITE)
+
+
+def test_otomatik_ayni_bolge_ve_tur_icin_ikinci_gorev_uretmez(sim):
+    sim.otomatik_ayarla(True)
+    ilk = len(sim.gorevler)
+    for _ in range(3):
+        sim._otomatik_adim()
+    sim.ilerle(ayarlar.OTOMATIK_ARALIK_DK * 2)
+    anahtarlar = [(g.bolge, g.tur) for g in _acik_gorevler(sim)]
+    assert len(anahtarlar) == len(set(anahtarlar))
+    assert len(sim.gorevler) == ilk
+
+
+def test_otomatik_manuel_gorev_varsa_tekrar_acmaz(sim):
+    tur, bolge, adet = sim._ihtiyaclar()[0]
+    sim.gorev_olustur(bolge, tur, adet)
+    assert (tur, bolge) not in {(t, b) for t, b, _ in sim._ihtiyaclar()}
+
+
+def test_otomatik_en_yakin_musait_calisana_atar(sim):
+    tur, bolge, adet = sim._ihtiyaclar()[0]
+    beklenen = sim._musait_adaylar(tur, bolge)[0][1].id
+    sim.otomatik_ayarla(True)
+    g = next(g for g in sim.gorevler.values() if g.bolge == bolge and g.tur == tur)
+    assert g.calisan_id == beklenen
+
+
+def test_otomatik_gorevleri_tamamlar_ve_eksigi_kapatir(sim):
+    eksikler = [d.bolge for d in sim.bolgeler.values() if d.eksik]
+    assert eksikler
+    sim.otomatik_ayarla(True)
+    sim.ilerle(240)
+    assert all(sim.bolgeler[b].eksik == 0 for b in eksikler)
+    assert any(g.durum == "tamamlandı" and g.kaynak == "otomatik" for g in sim.gorevler.values())
+
+
+def test_otomatik_kapaliyken_gorev_acmaz(sim):
+    sim.ilerle(60)
+    assert not any(g.kaynak == "otomatik" for g in sim.gorevler.values())
+    sim.otomatik_ayarla(True)
+    sim.otomatik_ayarla(False)
+    n = len(sim.gorevler)
+    for g in list(_acik_gorevler(sim)):
+        sim.gorev_guncelle(g.id, durum="iptal")
+    sim.ilerle(30)
+    assert len(sim.gorevler) == n
+    assert [o["baslik"] for o in sim.olaylar if o["tur"] == "SİMÜLASYON"][-2:] == ["Otomatik mod açıldı", "Otomatik mod kapandı"]
+
+
+def test_otomatik_uc_noktasi(istemci):
+    istemci.post("/simulasyon", json={"sifirla": True, "duraklat": True})
+    r = istemci.post("/otomatik", json={"acik": True})
+    assert r.status_code == 200 and r.json()["otomatik"] is True
+    gorevler = istemci.get("/gorevler", params={"durum": "aktif,bekleyen"}).json()
+    assert gorevler and all(g["kaynak"] == "otomatik" for g in gorevler)
+    # Sıfırlamada otomatik mod korunur
+    assert istemci.post("/simulasyon", json={"sifirla": True}).json()["otomatik"] is True
+    assert istemci.post("/otomatik", json={"acik": False}).json()["otomatik"] is False
+    assert istemci.post("/otomatik", json={}).status_code == 422

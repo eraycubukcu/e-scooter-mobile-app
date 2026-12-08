@@ -267,13 +267,13 @@ class Simulasyon:
         return ["depo", "bolge"] if depo else ["bolge"]
 
     def _calisma_noktasi(self, bolge: int, calisan_id: int | None) -> tuple[float, float]:
-        """Bölge merkezinin ~350 m çevresinde çalışana özgü nokta: haritada işaretçiler
-        bölge rozetinin ve birbirinin üstüne binmesin."""
+        """Bölge merkezinin ~0,8 km güneyinde, çalışana özgü bir yay üzerinde nokta: haritada
+        işaretçiler bölge rozetinin (merkezde) ve birbirinin üstüne binmesin."""
         m = self.bolgeler[bolge].merkez
         if calisan_id is None:
             return m
-        aci = 2 * math.pi * (calisan_id - 1) / len(EKIP) + 0.4
-        return (m[0] + 0.0032 * math.sin(aci), m[1] + 0.0040 * math.cos(aci))
+        sira = (calisan_id - 1) - (len(EKIP) - 1) / 2          # -3 … 3
+        return (m[0] - 0.0075 + 0.00015 * sira * sira, m[1] + 0.0042 * sira)
 
     def _hedef(self, g: Gorev) -> tuple[float, float]:
         if g.asamalar and g.asamalar[0] == "depo":
@@ -302,8 +302,9 @@ class Simulasyon:
                   "ŞARJ": " Önce depodan dolu batarya al."}[g.tur]
         self._bildir(c, f"Yeni görev: Bölge {g.bolge}",
                      f"{g.adet} {GOREV_ADI[g.tur]} · {d.ad} çevresi. {_hhmm(g.son_saat)}’a kadar tamamla.{ek}", g.id)
+        oto = " · otomatik" if g.kaynak == "otomatik" else ""
         self._olay("GÖREV_ATANDI", f"Görev atandı: {c.ad}",
-                   f"Bölge {g.bolge}: {g.adet} {GOREV_ADI[g.tur]} · son {_hhmm(g.son_saat)} · {g.rota_km:.1f} km".replace(".", ","),
+                   f"Bölge {g.bolge}: {g.adet} {GOREV_ADI[g.tur]} · son {_hhmm(g.son_saat)} · {g.rota_km:.1f} km".replace(".", ",") + oto,
                    calisan_id=c.id, gorev_id=g.id, bolge=g.bolge)
 
     def _musait_adaylar(self, tur: str, bolge: int) -> list[tuple[float, Calisan]]:
@@ -377,6 +378,37 @@ class Simulasyon:
 
         self._bekleyenleri_ata()
         self._uyarilari_denetle()
+        if self.otomatik and self.saat.minute % ayarlar.OTOMATIK_ARALIK_DK == 0:
+            self._otomatik_adim()
+
+    # --- Otomatik mod -------------------------------------------------------------
+    def _ihtiyaclar(self) -> list[tuple[str, int, int]]:
+        """Planla bölge durumunu karşılaştırır: (tür, bölge, adet) listesi, öncelik sırasıyla.
+        Aynı bölge ve tür için açık görev varsa ihtiyaç üretilmez (tekrar engeli)."""
+        acik = {(g.bolge, g.tur) for g in self.gorevler.values() if g.durum in AKTIF_DURUMLAR or g.durum == "bekliyor"}
+        sarj_siniri = ayarlar.SARJ_ESIGI + ayarlar.BATARYA_UYARI_PAYI
+        liste: list[tuple[int, int, str, int, int]] = []   # (son saat, -adet, tür, bölge, adet)
+        for d in self.bolgeler.values():
+            adaylar: list[tuple[str, int]] = []
+            if d.eksik > 0:
+                adaylar.append(("TAKVİYE", min(d.eksik, ayarlar.KAMYONET_KAPASITE)))
+            birikim = d.mevcut - d.gerekli
+            if birikim > ayarlar.BIRIKIM_ESIGI:
+                adaylar.append(("TOPLAMA", min(birikim, ayarlar.KAMYONET_KAPASITE)))
+            if d.batarya < sarj_siniri and d.mevcut > 0:
+                adaylar.append(("ŞARJ", min(d.mevcut, ayarlar.SARJ_KAPASITE)))
+            for tur, adet in adaylar:
+                if (d.bolge, tur) not in acik:
+                    liste.append((d.hazir_saat, -adet, tur, d.bolge, adet))
+        liste.sort()
+        return [(tur, bolge, adet) for _, _, tur, bolge, adet in liste]
+
+    def _otomatik_adim(self) -> int:
+        """İhtiyaçlar için görev açar; en yakın müsait çalışana atanır, yoksa bekler. Açılan görev sayısı."""
+        ihtiyaclar = self._ihtiyaclar()
+        for tur, bolge, adet in ihtiyaclar:
+            self.gorev_olustur(bolge, tur, adet, kaynak="otomatik", ilgili_uyari_id=f"otomatik-{bolge}-{tur}")
+        return len(ihtiyaclar)
 
     def _talep_adimi(self, saat: int) -> None:
         for d in self.bolgeler.values():
@@ -464,6 +496,20 @@ class Simulasyon:
                 self.hiz = float(hiz)
             if duraklat is not None:
                 self.duraklatildi = bool(duraklat)
+
+    def otomatik_ayarla(self, acik: bool) -> dict:
+        with self.kilit:
+            if acik == self.otomatik:
+                return self.durum_json()
+            self.otomatik = acik
+            if acik:
+                self._olay("SİMÜLASYON", "Otomatik mod açıldı",
+                           f"Sistem her {ayarlar.OTOMATIK_ARALIK_DK} dakikada plan ile bölgeleri karşılaştırıp "
+                           "görev açıyor ve en yakın müsait çalışana atıyor.")
+                self._otomatik_adim()
+            else:
+                self._olay("SİMÜLASYON", "Otomatik mod kapandı", "Açık görevler sürüyor; yeni görevleri yönetici oluşturacak.")
+            return self.durum_json()
 
     def mevcut_araclar(self) -> dict[int, int]:
         with self.kilit:

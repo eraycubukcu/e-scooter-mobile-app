@@ -105,6 +105,8 @@ export const api = {
   simulasyon: (adres: string) => istek<SimDurumu>(adres, '/simulasyon'),
   simulasyonAyarla: (adres: string, ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
     istek<SimDurumu>(adres, '/simulasyon', { method: 'POST', body: JSON.stringify(ayar) }),
+  otomatikAyarla: (adres: string, acik: boolean) =>
+    istek<SimDurumu>(adres, '/otomatik', { method: 'POST', body: JSON.stringify({ acik }) }),
   calisanlar: (adres: string) => istek<Calisan[]>(adres, '/calisanlar'),
   bildirimler: (adres: string, calisanId: number) => istek<CalisanBildirimi[]>(adres, `/calisanlar/${calisanId}/bildirimler`),
   gorevler: (adres: string) => istek<Gorev[]>(adres, '/gorevler'),

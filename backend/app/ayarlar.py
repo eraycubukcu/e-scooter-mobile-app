@@ -73,3 +73,4 @@ OLAY_SAKLAMA = 500                       # bellekte tutulan son olay sayısı
 BILDIRIM_SAKLAMA = 50                    # çalışan başına
 BATARYA_UYARI_PAYI = 10                  # ort. batarya < SARJ_ESIGI + 10 → şarj ihtiyacı
 BIRIKIM_ESIGI = 2                        # mevcut − gerekli > 2 → toplama ihtiyacı
+OTOMATIK_ARALIK_DK = 5                   # otomatik mod bölgeleri bu sıklıkla (sim. dk) denetler

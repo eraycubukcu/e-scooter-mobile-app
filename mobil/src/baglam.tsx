@@ -64,6 +64,7 @@ type Baglam = {
   simHatasi: string | null;
   simYenile: () => Promise<void>;
   simAyarla: (ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => Promise<void>;
+  otomatikAyarla: (acik: boolean) => Promise<void>;
   gorevOlustur: (istek: GorevIstegi) => Promise<Gorev>;
   gorevIptal: (id: number) => Promise<void>;
 
@@ -246,6 +247,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     [simYenile, planYenile],
   );
 
+  const otomatikAyarla = useCallback(
+    async (acik: boolean) => {
+      setSim(await api.otomatikAyarla(adresRef.current, acik));
+      await simYenile();
+    },
+    [simYenile],
+  );
+
   const gorevOlustur = useCallback(
     async (istek: GorevIstegi) => {
       const g = await api.gorevOlustur(adresRef.current, istek);
@@ -389,14 +398,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, bildirimAcik, bildirimDegistir,
-      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
+      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
       gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, bildirimIzni: izin,
     }),
     [
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, bildirimAcik, bildirimDegistir,
-      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
+      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
       gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, izin,
     ],
   );

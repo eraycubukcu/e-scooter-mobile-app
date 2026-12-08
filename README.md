@@ -40,6 +40,13 @@ Swagger'dan (`/docs`) denemek için:
 `POST /simulasyon` → `{"sifirla": true}` simülasyonu baştan kurar; `/plan` simülasyon günü için
 bölgelerdeki anlık araç sayısını (`mevcut_arac`, `eksik_arac`) da döndürür.
 
+**Otomatik mod** (`POST /otomatik` → `{"acik": true}`, uygulamada Görevler ekranındaki anahtar):
+sistem her 5 simülasyon dakikasında plan ile bölge durumunu karşılaştırır. Araç eksikse
+TAKVİYE, gerekenden 2'den fazla araç birikmişse TOPLAMA, ortalama batarya %30'un altındaysa
+ŞARJ görevi açar. Aynı bölge ve tür için açık görev varsa yenisini açmaz. Görevler son saati
+en yakın olandan başlayarak rolü uyan en yakın müsait çalışana atanır; müsait çalışan yoksa
+`bekliyor` kalır.
+
 ## Mobil (Expo SDK 58)
 
 ```bash
@@ -53,7 +60,12 @@ npx expo start
 3. Uygulama varsayılan olarak Expo sunucusunun IP'sindeki `:8000` portunu dener. Olmazsa
    **Ayarlar** sekmesine bilgisayarın IP adresini girin (`ipconfig`), ör. `http://192.168.1.34:8000`,
    ve "Bağlantıyı test et"e basın.
-4. Windows güvenlik duvarı 8000 portuna izin vermeli. Okul ağı cihazları engellerse:
-   `npx expo start --tunnel` ve backend için `ngrok http 8000`.
+4. Windows güvenlik duvarı 8000 portuna izin vermeli.
+
+**Ağ cihazları engelliyorsa ya da iPhone'da Safari'den açmak için:** `npx expo start --tunnel ngrok`
+çalıştırın ve verilen `https://….exp.direct` adresini tarayıcıda açın. Geliştirme sunucusu
+`/api` isteklerini bilgisayardaki backend'e iletir (`metro.config.js`), bu yüzden tek adres yeter.
+Bilgisayarda `npx expo start --web` ile `http://localhost:8081` de açılır. Web'de harita Leaflet +
+OpenStreetMap ile çizilir; telefon bildirimleri yerine olaylar uygulama içi bantta görünür.
 
 Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`

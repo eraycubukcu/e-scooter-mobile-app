@@ -207,9 +207,10 @@ function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: Bolg
         onPress={() => onSec(bolge.bolge)}
         zIndex={secili ? 2 : 1}
       />
+      {/* Rozet merkezin üstünde durur; çalışanlar merkezin güneyinde bekler (üst üste binmesinler) */}
       <Marker
         coordinate={nokta(bolge.merkez as [number, number])}
-        anchor={{ x: 0.5, y: 0.5 }}
+        anchor={{ x: 0.5, y: 1 }}
         onPress={() => onSec(bolge.bolge)}
         tracksViewChanges={izle}
         zIndex={10}

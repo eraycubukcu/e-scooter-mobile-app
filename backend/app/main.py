@@ -233,6 +233,8 @@ def simulasyon_ayarla(ayar: SimulasyonAyari) -> dict:
     if ayar.sifirla:
         yeni = _cagir(_simulasyon_kur, ayar.tarih, sim)
         yeni.duraklatildi = sim.duraklatildi
+        if sim.otomatik:
+            yeni.otomatik_ayarla(True)
         durum.sim = sim = yeni
     elif ayar.tarih is not None:
         raise HTTPException(422, detail="Tarih yalnızca sıfırlarken değiştirilebilir: {\"sifirla\": true, \"tarih\": ...}")
@@ -271,6 +273,17 @@ def gorev_onerisi(bolge: int, tur: Literal["TAKVİYE", "TOPLAMA", "ŞARJ"]) -> d
 @app.get("/gorevler/{gorev_id}")
 def gorev(gorev_id: int) -> dict:
     return _cagir(_sim().gorev_json, gorev_id)
+
+
+class OtomatikAyari(BaseModel):
+    acik: bool
+
+
+@app.post("/otomatik")
+def otomatik(ayar: OtomatikAyari) -> dict:
+    """Otomatik mod: açıkken sistem her 5 simülasyon dakikasında plan ile bölge durumunu karşılaştırıp
+    TAKVİYE / TOPLAMA / ŞARJ görevi açar ve en yakın müsait çalışana atar. Örnek: {"acik": true}"""
+    return _cagir(_sim().otomatik_ayarla, ayar.acik)
 
 
 @app.post("/gorevler", status_code=201)

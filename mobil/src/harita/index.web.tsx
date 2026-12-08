@@ -195,7 +195,7 @@ export function Circle(p: CizgiProps & { center: LatLng; radius: number }) {
 
 // --- Marker: React görünümü Leaflet divIcon içine portal ile çizilir -----------------------------
 export function Marker({
-  coordinate, onPress, zIndex, accessibilityLabel, children,
+  coordinate, onPress, zIndex, accessibilityLabel, children, anchor,
 }: {
   coordinate: LatLng;
   onPress?: () => void;
@@ -234,6 +234,13 @@ export function Marker({
   useEffect(() => {
     isaret?.setLatLng([latitude, longitude]);
   }, [isaret, latitude, longitude]);
+
+  // anchor: görünümün hangi noktası koordinata denk gelir (react-native-maps ile aynı, varsayılan orta)
+  const ax = anchor?.x ?? 0.5;
+  const ay = anchor?.y ?? 0.5;
+  useEffect(() => {
+    kap.style.setProperty('transform', `translate(${-ax * 100}%, ${-ay * 100}%)`);
+  }, [kap, ax, ay]);
 
   useEffect(() => {
     if (accessibilityLabel) kap.setAttribute('aria-label', accessibilityLabel);

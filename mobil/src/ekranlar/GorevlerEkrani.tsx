@@ -31,7 +31,22 @@ const BOS: Record<Sekme, { baslik: string; aciklama: string }> = {
 };
 
 export function GorevlerEkrani() {
-  const { sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliBolge, baglanti, sonOlaylar } = useBaglam();
+  const {
+    sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliBolge, baglanti, sonOlaylar, otomatikAyarla,
+  } = useBaglam();
+  const [otomatikBekliyor, setOtomatikBekliyor] = useState(false);
+  const otomatik = !!sim?.otomatik;
+
+  const otomatikDegistir = async (acik: boolean) => {
+    setOtomatikBekliyor(true);
+    try {
+      await otomatikAyarla(acik);
+    } catch (e) {
+      uyari('Otomatik mod değiştirilemedi', hataMesaji(e));
+    } finally {
+      setOtomatikBekliyor(false);
+    }
+  };
   const gezinti = useNavigation<BottomTabNavigationProp<SekmeParametreleri>>();
   const [sekme, setSekme] = useState<Sekme>('aktif');
   const [yenileniyor, setYenileniyor] = useState(false);
@@ -83,13 +98,16 @@ export function GorevlerEkrani() {
         }
         alt={
           <View style={{ gap: bosluk.m }}>
-            <View style={s.otomatik}>
+            <View style={[s.otomatik, otomatik && { backgroundColor: renk.basariZemin }]}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Metin agirlik="kalin" boyut={14}>Otomatik mod</Metin>
-                <Metin boyut={12} renk={renk.metinIkincil}>Kapalı · görevleri sen oluşturuyorsun</Metin>
+                <Metin boyut={12} renk={renk.metinUcuncul}>
+                  {otomatik
+                    ? 'Açık · sistem görevleri kendisi oluşturup en yakın çalışana atıyor'
+                    : 'Kapalı · görevleri sen oluşturuyorsun'}
+                </Metin>
               </View>
-              {/* Aşama 8: otomatik görev üretimi */}
-              <Anahtar acik={false} onChange={() => undefined} etiket="Otomatik mod (yakında)" devreDisi />
+              <Anahtar acik={otomatik} onChange={otomatikDegistir} etiket="Otomatik mod" devreDisi={!sim || otomatikBekliyor} />
             </View>
             <Segment<Sekme>
               secenekler={[
