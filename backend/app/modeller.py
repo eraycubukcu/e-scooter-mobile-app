@@ -82,8 +82,10 @@ class Modeller:
     bolge: RandomForestRegressor
     yogun_esik: float
     egitim_suresi_sn: float
-    sehir_kiralama_max: float  # tahminleri makul aralıkta tutmak için (plan motoru kullanır)
+    # Tahminleri makul aralıkta tutmak için (plan motoru kullanır)
+    sehir_kiralama_max: float
     bolge_kiralama_max: dict[int, float]
+    sicaklik_aralik: tuple[float, float]  # eğitim verisindeki saatlik sıcaklık aralığı
 
     def ozet(self) -> dict:
         return {
@@ -116,4 +118,5 @@ def modelleri_egit(veri: Veri) -> Modeller:
         egitim_suresi_sn=time.perf_counter() - bas,
         sehir_kiralama_max=float(y_saat.max()),
         bolge_kiralama_max={int(b): float(m) for b, m in gunluk.groupby("bolge")["kiralama"].max().items()},
+        sicaklik_aralik=(float(saatlik["sicaklik"].min()), float(saatlik["sicaklik"].max())),
     )

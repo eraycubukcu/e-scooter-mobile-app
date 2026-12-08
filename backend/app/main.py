@@ -6,10 +6,15 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from datetime import date, timedelta
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import hava as hava_modul
+from .hava import Senaryo
 from .modeller import Modeller, modelleri_egit
+from .plan import bugun, plan_olustur
 from .veri import Veri, istasyon_listesi, veri_yukle
 
 log = logging.getLogger("uvicorn.error")
@@ -19,6 +24,7 @@ class Durum:
     veri: Veri | None = None
     modeller: Modeller | None = None
     model_hatasi: str | None = None
+    senaryo: Senaryo | None = None
 
 
 durum = Durum()
@@ -73,3 +79,43 @@ def istasyonlar(bolge: int | None = None) -> list[dict]:
     if bolge is not None:
         liste = [i for i in liste if i["bolge"] == bolge]
     return liste
+
+
+def _tarih(tarih: date | None) -> date:
+    """Varsayılan: yarın (Türkiye saatiyle)."""
+    return tarih or bugun() + timedelta(days=1)
+
+
+@app.get("/hava")
+def hava(tarih: date | None = None) -> dict:
+    t = _tarih(tarih)
+    saatlik, kaynak = hava_modul.hava_getir(t, durum.senaryo, durum.veri.sehir_saatlik)
+    return {
+        "tarih": t.isoformat(),
+        "kaynak": kaynak,
+        "senaryo": durum.senaryo.model_dump(mode="json") if durum.senaryo else None,
+        "ozet": hava_modul.hava_ozeti(saatlik),
+        "saatlik": hava_modul.hava_saatlik_json(saatlik),
+    }
+
+
+@app.post("/hava/senaryo")
+def senaryo_ayarla(senaryo: Senaryo) -> dict:
+    """Örnek: {"sicaklik_max": 28, "yagis_baslangic": 15, "yagis_bitis": 17}"""
+    durum.senaryo = senaryo
+    return {"senaryo": senaryo.model_dump(mode="json")}
+
+
+@app.delete("/hava/senaryo")
+def senaryo_kaldir() -> dict:
+    durum.senaryo = None
+    return {"senaryo": None}
+
+
+@app.get("/plan")
+def plan(tarih: date | None = None) -> dict:
+    if durum.modeller is None:
+        raise HTTPException(503, detail=durum.model_hatasi or "Modeller henüz eğitiliyor, birkaç saniye sonra tekrar deneyin.")
+    t = _tarih(tarih)
+    saatlik, kaynak = hava_modul.hava_getir(t, durum.senaryo, durum.veri.sehir_saatlik)
+    return plan_olustur(t, saatlik, kaynak, durum.veri, durum.modeller)

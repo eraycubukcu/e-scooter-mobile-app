@@ -19,6 +19,9 @@ class Veri:
     bolge_profilleri: pd.DataFrame
     bolge_saat_profilleri: pd.DataFrame
     bolgeler: list[dict] = field(default_factory=list)
+    # (bolge, ay) → o aydaki ortalama açık istasyon sayısı; gelecek günlerin
+    # bölge modeli girdisi olarak kullanılır
+    acik_istasyon_ay: dict[tuple[int, int], float] = field(default_factory=dict)
 
     def tarih_araligi(self) -> dict:
         return {
@@ -61,6 +64,10 @@ def veri_yukle(klasor: Path = ayarlar.VERI_KLASORU) -> Veri:
 
     veri = Veri(sehir, bolge_gunluk, istasyonlar, profiller, saat_profilleri)
     veri.bolgeler = bolgeleri_hazirla(profiller, istasyonlar)
+    veri.acik_istasyon_ay = {
+        (int(b), int(a)): float(m)
+        for (b, a), m in bolge_gunluk.groupby(["bolge", "ay"])["acik_istasyon"].mean().items()
+    }
     return veri
 
 

@@ -27,6 +27,23 @@ RF_MIN_YAPRAK = 3
 RF_RASTGELE_DURUM = 42
 YOGUN_SAAT_ESIGI = 7  # saatlik kiralama > 7 ise "yoğun saat"
 
+# --- Plan motoru -------------------------------------------------------------
+GUNDUZ_BASLANGIC, GUNDUZ_BITIS = 8, 20   # "gündüz yağışlı saat" aralığı (dahil)
+GUNDUZ_YAGIS_ESIGI_MM = 0.1              # saatlik yağış > 0.1 mm ise yağışlı saat
+YOGUN_OLASILIK_ESIGI = 0.5               # lojistik model olasılığı ≥ 0.5 → yoğun saat
+NET_AKIS_UYARI_ESIGI = 2                 # |beklenen net akış| ≥ 2 araç → dağıtım uyarısı
+SOGUK_UYARI_C, SICAK_UYARI_C = 0.0, 35.0
+RUZGAR_UYARI_KMH = 40.0
+
+# --- Hava --------------------------------------------------------------------
+KONYA_KONUM = (37.87, 32.48)
+SAAT_DILIMI_ADI = "Europe/Istanbul"
+SAAT_DILIMI_UTC_FARK = 3                 # Türkiye yaz saati uygulamıyor
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_ZAMAN_ASIMI_SN = 8
+HAVA_ONBELLEK_SN = 30 * 60
+HAVA_HATA_ONBELLEK_SN = 60
+
 # --- Harita ----------------------------------------------------------------
 KULLANIM_TIPI_RENK = {
     "Şehir içi / mahalle": "#2e7d32",   # yeşil
