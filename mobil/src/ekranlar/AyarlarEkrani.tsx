@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 
 import { adresiDuzenle, api, hataMesaji } from '../api';
+import { tarihKisa } from '../bicim';
 import { useBaglam } from '../baglam';
 import { BaglantiRozeti, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKabi';
 import { Anahtar, Bolum, Buton, Metin, Satir, Segment } from '../bilesenler/Temel';
@@ -17,7 +18,30 @@ const tarihTR = (iso: string) => iso.split('-').reverse().join('.');
 export function AyarlarEkrani() {
   const {
     apiAdresi, apiAdresiniKaydet, saglik, baglanti, sonHata, planGunu, planGunuDegistir, bildirimAcik, bildirimDegistir,
+    sim, simAyarla,
   } = useBaglam();
+  const [simIsleniyor, setSimIsleniyor] = useState<string | null>(null);
+
+  const simDegistir = async (ad: string, ayar: Parameters<typeof simAyarla>[0]) => {
+    setSimIsleniyor(ad);
+    try {
+      await simAyarla(ayar);
+    } catch (e) {
+      Alert.alert('Simülasyon ayarlanamadı', hataMesaji(e));
+    } finally {
+      setSimIsleniyor(null);
+    }
+  };
+
+  const sifirla = () =>
+    Alert.alert(
+      'Simülasyon sıfırlansın mı?',
+      'Tüm görevler silinir, çalışanlar ve bölgeler 06:00 başlangıç durumuna döner.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Sıfırla', style: 'destructive', onPress: () => simDegistir('sifirla', { sifirla: true }) },
+      ],
+    );
   const [girdi, setGirdi] = useState(apiAdresi);
   const [testEdiliyor, setTestEdiliyor] = useState(false);
   const [sonuc, setSonuc] = useState<TestSonucu | null>(null);
@@ -94,19 +118,33 @@ export function AyarlarEkrani() {
           ) : null}
         </Bolum>
 
-        <Bolum baslik="Simülasyon">
-          <Metin boyut={12} renk={renk.metinIkincil}>Hız: 1 gerçek saniye = 1 simülasyon dakikası</Metin>
+        <Bolum
+          baslik="Simülasyon"
+          sag={sim ? <Metin agirlik="yariKalin" boyut={13} renk={sim.duraklatildi ? renk.uyariYazi : renk.ana}>
+            {tarihKisa(sim.tarih)} {sim.saat_metni}{sim.duraklatildi ? ' · duraklatıldı' : ''}
+          </Metin> : null}
+        >
+          <Metin boyut={12} renk={renk.metinIkincil}>
+            Hız: 1 gerçek saniye = {sim ? `${String(sim.hiz_carpani).replace('.', ',')} simülasyon dakikası` : '1 simülasyon dakikası'}
+          </Metin>
           <Segment
             secenekler={[{ deger: '1', ad: '1×' }, { deger: '5', ad: '5×' }, { deger: '20', ad: '20×' }]}
-            deger="1"
-            onChange={() => undefined}
-            devreDisi
+            deger={sim ? String(sim.hiz_carpani) : '1'}
+            onChange={(d) => simDegistir('hiz', { hiz_carpani: Number(d) })}
+            devreDisi={!sim || !!simIsleniyor}
           />
           <View style={s.ikiliButon}>
-            <Buton baslik="Duraklat" tur="notr" devreDisi style={{ flex: 1 }} />
-            <Buton baslik="Sıfırla" tur="tehlike" devreDisi style={{ flex: 1 }} />
+            <Buton
+              baslik={sim?.duraklatildi ? 'Devam et' : 'Duraklat'}
+              tur="notr"
+              devreDisi={!sim}
+              yukleniyor={simIsleniyor === 'duraklat'}
+              onPress={() => simDegistir('duraklat', { duraklat: !sim?.duraklatildi })}
+              style={{ flex: 1 }}
+            />
+            <Buton baslik="Sıfırla" tur="tehlike" devreDisi={!sim} yukleniyor={simIsleniyor === 'sifirla'} onPress={sifirla} style={{ flex: 1 }} />
           </View>
-          <Metin boyut={12} renk={renk.metinSoluk}>Saha ekibi simülasyonu Aşama 5’te bağlanacak.</Metin>
+          {!sim ? <Metin boyut={12} renk={renk.metinSoluk}>Sunucuya bağlanınca ve modeller eğitilince kullanılabilir.</Metin> : null}
         </Bolum>
 
         <Bolum baslik="Plan">

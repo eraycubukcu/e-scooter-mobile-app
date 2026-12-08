@@ -171,6 +171,7 @@ class Simulasyon:
         self._plan_uygula(plan)
         self._baslangic_durumu()
         self._calisanlari_olustur()
+        self._gunun_plani(plan)
         self._olay("SİMÜLASYON", "Simülasyon başladı",
                    f"{self.tarih.strftime('%d.%m.%Y')} {_hhmm(self.saat)} · {len(self.calisanlar)} çalışan sahada")
         self._uyarilari_denetle()
@@ -206,11 +207,14 @@ class Simulasyon:
             self.rng.choice(digerleri).batarya = 31.0
 
     def _calisanlari_olustur(self) -> None:
-        merkezler = [d.merkez for d in sorted(self.bolgeler.values(), key=lambda d: d.bolge)] or [self.depo]
+        sirali = sorted(self.bolgeler) or []
         self.calisanlar: dict[int, Calisan] = {}
         for i, (ad, rol) in enumerate(EKIP, start=1):
-            m = merkezler[(i - 1) % len(merkezler)]
-            konum = [m[0] + self.rng.gauss(0, 0.004), m[1] + self.rng.gauss(0, 0.005)]
+            if sirali:
+                m = self._calisma_noktasi(sirali[(i - 1) % len(sirali)], i)
+            else:
+                m = self.depo
+            konum = [m[0] + self.rng.gauss(0, 0.0012), m[1] + self.rng.gauss(0, 0.0015)]
             kapasite = ayarlar.KAMYONET_KAPASITE if rol == DAGITIM else ayarlar.SARJ_KAPASITE
             # Kamyonetler yarı dolu başlar: büyük takviyeler için önce depoya uğranır
             yuk = kapasite // 2 if rol == DAGITIM else kapasite
@@ -219,6 +223,22 @@ class Simulasyon:
         molada = self.calisanlar[len(EKIP) - 1]
         molada.durum = "mola"
         molada.mola_bitis = self.saat + timedelta(minutes=ayarlar.MOLA_DK)
+
+    def _gunun_plani(self, plan: dict) -> None:
+        """Vardiya başında her çalışana günün özeti gider."""
+        sehir = plan.get("sehir", {})
+        eksik = [d for d in self.bolgeler.values() if d.eksik]
+        dusuk = [d for d in self.bolgeler.values() if d.batarya < ayarlar.SARJ_ESIGI + ayarlar.BATARYA_UYARI_PAYI]
+        for c in self.calisanlar.values():
+            yakin = min(self.bolgeler.values(), key=lambda d: mesafe_km(c.konum, d.merkez))
+            if c.rol == DAGITIM:
+                is_ = f"Takviye bekleyen: {', '.join(f'B{d.bolge}' for d in eksik)}." if eksik else "Şu an takviye bekleyen bölge yok."
+            else:
+                is_ = f"Bataryası düşük: {', '.join(f'B{d.bolge}' for d in dusuk)}." if dusuk else "Şu an bataryası düşük bölge yok."
+            mola = f" Molan {_hhmm(c.mola_bitis)}’de bitiyor." if c.mola_bitis else ""
+            self._bildir(c, "Günün planı",
+                         f"Bugün {plan.get('gun_tipi', '')}: ≈{round(sehir.get('toplam_tahmin', 0))} kiralama, "
+                         f"{sehir.get('toplam_arac', 0)} araç bekleniyor. Başlangıç: Bölge {yakin.bolge} yakını. {is_}{mola}")
 
     # --- Olay ve bildirim ---------------------------------------------------------
     def _olay(self, tur: str, baslik: str, mesaj: str, *, calisan_id: int | None = None,
@@ -246,15 +266,26 @@ class Simulasyon:
             depo = c.yuk < g.adet
         return ["depo", "bolge"] if depo else ["bolge"]
 
+    def _calisma_noktasi(self, bolge: int, calisan_id: int | None) -> tuple[float, float]:
+        """Bölge merkezinin ~350 m çevresinde çalışana özgü nokta: haritada işaretçiler
+        bölge rozetinin ve birbirinin üstüne binmesin."""
+        m = self.bolgeler[bolge].merkez
+        if calisan_id is None:
+            return m
+        aci = 2 * math.pi * (calisan_id - 1) / len(EKIP) + 0.4
+        return (m[0] + 0.0032 * math.sin(aci), m[1] + 0.0040 * math.cos(aci))
+
     def _hedef(self, g: Gorev) -> tuple[float, float]:
-        return self.depo if g.asamalar and g.asamalar[0] == "depo" else self.bolgeler[g.bolge].merkez
+        if g.asamalar and g.asamalar[0] == "depo":
+            return self.depo
+        return self._calisma_noktasi(g.bolge, g.calisan_id)
 
     def _kalan_km(self, c: Calisan, g: Gorev) -> float:
         if g.durum not in ("atandı", "yolda") or not g.asamalar:
             return 0.0
         km = mesafe_km(c.konum, self._hedef(g))
         if g.asamalar[0] == "depo":
-            km += mesafe_km(self.depo, self.bolgeler[g.bolge].merkez)
+            km += mesafe_km(self.depo, self._calisma_noktasi(g.bolge, g.calisan_id))
         return km
 
     def _ata(self, g: Gorev, c: Calisan) -> None:

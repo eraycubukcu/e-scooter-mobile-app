@@ -12,14 +12,14 @@ import { SaatGrafigi } from '../bilesenler/SaatGrafigi';
 import { Bolum, BosDurum, Buton, KucukKutu, Metin, Yukleniyor } from '../bilesenler/Temel';
 import { UyariKarti } from '../bilesenler/UyariKarti';
 import { bosluk, kose, renk, tipRenkleri } from '../tema';
-import type { Hava, Senaryo } from '../tipler';
+import type { Hava, Senaryo, Uyari } from '../tipler';
 
 type SenaryoTuru = 'gunesli' | 'yagmurlu';
 
 export function PlanEkrani() {
   const {
     plan, hava, planGunu, planGunuDegistir, planTarihi, planYukleniyor, planHatasi, planYenile,
-    senaryoAyarla, senaryoIsleniyor, setSeciliBolge, bolgeler, baglanti,
+    senaryoAyarla, senaryoIsleniyor, setSeciliBolge, bolgeler, baglanti, sim, gorevFormunuAc,
   } = useBaglam();
   const gezinti = useNavigation<BottomTabNavigationProp<SekmeParametreleri>>();
 
@@ -46,6 +46,13 @@ export function PlanEkrani() {
           kar: taban.sicaklik_max <= 1,
         };
     return senaryoAyarla(senaryo);
+  };
+
+  // Uyarıdan görev: türü ve adedi uyarı metninden çıkar
+  const gorevAc = (u: Uyari) => {
+    const adet = u.tur === 'ŞARJ' ? undefined : Number(u.mesaj.match(/(d+) araç takviyesi/)?.[1] ?? u.mesaj.match(/≈(d+)/)?.[1]) || undefined;
+    const tur = u.tur === 'ŞARJ' ? 'ŞARJ' : u.id.endsWith('-birikim') ? 'TOPLAMA' : 'TAKVİYE';
+    gorevFormunuAc({ bolge: u.bolge ?? undefined, tur, adet, uyariId: u.id });
   };
 
   const haritadaGoster = (b: number) => {
@@ -127,7 +134,14 @@ export function PlanEkrani() {
             <View style={{ gap: bosluk.s }}>
               <Metin agirlik="kalin" boyut={14}>Uyarılar</Metin>
               {uyarilar.length ? (
-                uyarilar.map((u) => <UyariKarti key={u.id} uyari={u} onBolgeGoster={haritadaGoster} />)
+                uyarilar.map((u) => (
+                  <UyariKarti
+                    key={u.id}
+                    uyari={u}
+                    onBolgeGoster={haritadaGoster}
+                    onGorevOlustur={sim && (u.tur === 'DAĞITIM' || u.tur === 'ŞARJ') ? gorevAc : undefined}
+                  />
+                ))
               ) : (
                 <View style={s.uyariYok}>
                   <Ikon ad="onay" boyut={18} renk={renk.basari} />

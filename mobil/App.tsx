@@ -8,6 +8,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BaglamSaglayici } from './src/baglam';
+import { GorevFormu } from './src/bilesenler/GorevFormu';
 import { Ikon, IkonAdi } from './src/bilesenler/Ikon';
 import { AyarlarEkrani } from './src/ekranlar/AyarlarEkrani';
 import { CalisanlarEkrani } from './src/ekranlar/CalisanlarEkrani';
@@ -77,6 +78,7 @@ export default function App() {
       <BaglamSaglayici>
         <NavigationContainer theme={TEMA}>
           <Sekmeler />
+          <GorevFormu />
         </NavigationContainer>
         <StatusBar style="dark" />
       </BaglamSaglayici>

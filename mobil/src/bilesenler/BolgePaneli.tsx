@@ -2,13 +2,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { istasyonAdi, saat, sayi, sayiKisa } from '../bicim';
 import { bosluk, golge, kose, renk, tipRenkleri } from '../tema';
-import type { Bolge, BolgePlani } from '../tipler';
+import type { Bolge, BolgePlani, Gorev, SimBolge } from '../tipler';
 import { Buton, KucukKutu, Metin, Rozet } from './Temel';
 
 /** Haritanın altındaki seçili bölge paneli. */
 export function BolgePaneli({
-  bolge, plan, onGorevOlustur,
-}: { bolge: Bolge; plan: BolgePlani | undefined; onGorevOlustur: () => void }) {
+  bolge, plan, canli, gorevler = [], onGorevOlustur,
+}: { bolge: Bolge; plan: BolgePlani | undefined; canli?: SimBolge; gorevler?: Gorev[]; onGorevOlustur: () => void }) {
   const tip = tipRenkleri(bolge.kullanim_tipi, bolge.renk);
   const eksik = plan?.eksik_arac ?? 0;
   const arac = plan
@@ -39,8 +39,16 @@ export function BolgePaneli({
         <KucukKutu etiket="Tahmin" deger={plan ? sayi(plan.tahmin_kiralama) : '–'} />
         <KucukKutu etiket={plan?.mevcut_arac != null ? 'Araç' : 'Gerekli araç'} deger={arac} />
         <KucukKutu etiket="Hazır" deger={plan ? saat(plan.hazir_olma_saati) : '–'} />
-        <KucukKutu etiket="Batarya" deger={plan ? `%${sayiKisa(plan.gun_sonu_ort_batarya, 0)}` : '–'} />
+        <KucukKutu
+          etiket={canli ? 'Batarya' : 'Gün sonu bat.'}
+          deger={canli ? `%${Math.round(canli.ort_batarya)}` : plan ? `%${sayiKisa(plan.gun_sonu_ort_batarya, 0)}` : '–'}
+        />
       </View>
+      {gorevler.length ? (
+        <Metin boyut={12} renk={renk.metinUcuncul} numberOfLines={1}>
+          {gorevler.length} açık görev · {gorevler.map((g) => `${g.tur.toLocaleLowerCase('tr')} ${g.adet}${g.calisan_ad ? ` (${g.calisan_ad.split(' ')[0]})` : ''}`).join(', ')}
+        </Metin>
+      ) : null}
 
       <Buton baslik="Görev oluştur" ikon="arti" onPress={onGorevOlustur} yukseklik={48} style={{ borderRadius: kose.kart }} />
     </View>

@@ -81,6 +81,7 @@ def test_takviye_gorevi_tamamlanir_ve_arac_artar(sim):
     assert turler == ["GÖREV_ATANDI", "GÖREV_TAMAMLANDI"]
     bildirimler = sim.bildirimler_json(g["calisan_id"])
     assert bildirimler[0]["baslik"] == "Görev tamamlandı" and bildirimler[1]["baslik"].startswith("Yeni görev")
+    assert bildirimler[-1]["baslik"] == "Günün planı"
 
 
 def test_cok_arac_icin_once_depoya_gider(sim):

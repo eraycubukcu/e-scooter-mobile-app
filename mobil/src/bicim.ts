@@ -79,3 +79,24 @@ export function istasyonAdi(ad: string): string {
 export function basHarfler(ad: string): string {
   return ad.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toLocaleUpperCase('tr')).join('');
 }
+
+/** Backend zamanı "2026-12-09T15:00" → "15:00" */
+export const saatDk = (iso: string | null | undefined) => (iso ? iso.slice(11, 16) : '–');
+
+/** "2026-12-09T15:00" + 25 dk → "15:25" (tarih değişimini yok sayar, saat 24'te sarar) */
+export function dakikaEkle(iso: string, dk: number): string {
+  const [h, m] = iso.slice(11, 16).split(':').map(Number);
+  const toplam = (((h * 60 + m + Math.round(dk)) % 1440) + 1440) % 1440;
+  return `${iki(Math.floor(toplam / 60))}:${iki(toplam % 60)}`;
+}
+
+/** Haversine mesafesi (km), [enlem, boylam] */
+export function mesafeKm(a: [number, number], b: [number, number]): number {
+  const r = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(r(b[0] - a[0]) / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(r(b[1] - a[1]) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export const km = (x: number) => `${sayi(x, 1)} km`;
+
+export const CALISAN_HIZ_KMH = 25; // backend ayarlar.CALISAN_HIZ_KMH

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
-import MapView, { Circle, LatLng, MapStyleElement, Marker, Polygon } from 'react-native-maps';
+import MapView, { Circle, LatLng, MapStyleElement, Marker, Polygon, Polyline } from 'react-native-maps';
 
 import { useBaglam } from '../baglam';
 import { hataMesaji } from '../api';
@@ -8,10 +8,12 @@ import { tarihKisa } from '../bicim';
 import { BaglantiBandi, BaglantiRozeti, EkranBasligi } from '../bilesenler/EkranKabi';
 import { BolgePaneli } from '../bilesenler/BolgePaneli';
 import { HavaKarti } from '../bilesenler/HavaKarti';
+import { CalisanTelefonu } from '../bilesenler/CalisanTelefonu';
 import { Ikon } from '../bilesenler/Ikon';
+import { CalisanKarti, calisanKonumu } from '../bilesenler/SahaBilesenleri';
 import { Metin } from '../bilesenler/Temel';
-import { bosluk, eksikBolge, golge, kose, renk, tipRenkleri } from '../tema';
-import type { Bolge, BolgePlani } from '../tipler';
+import { bosluk, calisanDurumRenkleri, eksikBolge, golge, kose, renk, tipRenkleri } from '../tema';
+import type { Bolge, BolgePlani, Calisan, Koordinat } from '../tipler';
 
 const KONYA = { latitude: 37.93, longitude: 32.49, latitudeDelta: 0.22, longitudeDelta: 0.22 };
 // Hava kartı üstte, butonlar sağda: bölgeler bunların altında kalmasın
@@ -22,10 +24,19 @@ const nokta = ([latitude, longitude]: [number, number]): LatLng => ({ latitude, 
 export function HaritaEkrani() {
   const {
     bolgeler, plan, hava, baglanti, seciliBolge, setSeciliBolge, istasyonlar, istasyonlariYukle,
+    sim, simBolgeleri, calisanlar, gorevler, gorevFormunuAc,
   } = useBaglam();
   const harita = useRef<MapView>(null);
   const [haritaHazir, setHaritaHazir] = useState(false);
   const [istasyonKatmani, setIstasyonKatmani] = useState(false);
+  const [seciliCalisanId, setSeciliCalisanId] = useState<number | null>(null);
+  const [telefonId, setTelefonId] = useState<number | null>(null);
+  const seciliCalisan = calisanlar.find((c) => c.id === seciliCalisanId) ?? null;
+  const telefonCalisan = calisanlar.find((c) => c.id === telefonId) ?? null;
+  const bolgeSec = useCallback((b: number) => {
+    setSeciliCalisanId(null);
+    setSeciliBolge(b);
+  }, [setSeciliBolge]);
 
   const planBolge = useMemo(() => new Map(plan?.bolgeler.map((b) => [b.bolge, b]) ?? []), [plan]);
 
@@ -93,7 +104,23 @@ export function HaritaEkrani() {
           pitchEnabled={false}
         >
           {bolgeler.map((b) => (
-            <BolgeKatmani key={b.bolge} bolge={b} plan={planBolge.get(b.bolge)} secili={secili?.bolge === b.bolge} onSec={setSeciliBolge} />
+            <BolgeKatmani key={b.bolge} bolge={b} plan={planBolge.get(b.bolge)} secili={!seciliCalisan && secili?.bolge === b.bolge} onSec={bolgeSec} />
+          ))}
+          {sim ? <DepoIsaretcisi konum={sim.depo} /> : null}
+          {calisanlar.map((c) =>
+            c.hedef ? (
+              <Polyline
+                key={`rota-${c.id}`}
+                coordinates={[nokta(c.konum), nokta(c.hedef)]}
+                strokeColor={calisanDurumRenkleri[c.durum].nokta}
+                strokeWidth={seciliCalisanId === c.id ? 3 : 2}
+                lineDashPattern={[6, 5]}
+                zIndex={8}
+              />
+            ) : null,
+          )}
+          {calisanlar.map((c) => (
+            <CalisanIsaretcisi key={c.id} calisan={c} secili={seciliCalisanId === c.id} onSec={() => setSeciliCalisanId(c.id)} />
           ))}
           {istasyonKatmani && istasyonlar?.map((i) => {
             const b = bolgeler.find((x) => x.bolge === i.bolge);
@@ -124,13 +151,34 @@ export function HaritaEkrani() {
         </View>
       </View>
 
-      {secili ? (
+      {seciliCalisan ? (
+        <View style={s.calisanPaneli}>
+          <View style={s.tutamac} />
+          <CalisanKarti calisan={seciliCalisan} alt={calisanKonumu(seciliCalisan, bolgeler, sim)} onPress={() => setTelefonId(seciliCalisan.id)} />
+          <Metin boyut={12} renk={renk.metinSoluk} style={{ textAlign: 'center' }}>Bildirimlerini görmek için karta dokun</Metin>
+        </View>
+      ) : secili ? (
         <BolgePaneli
           bolge={secili}
           plan={planBolge.get(secili.bolge)}
+          canli={simBolgeleri.get(secili.bolge) ?? sim?.bolgeler.find((b) => b.bolge === secili.bolge)}
+          gorevler={gorevler.filter((g) => g.bolge === secili.bolge && !['tamamlandı', 'iptal'].includes(g.durum))}
           onGorevOlustur={() =>
-            Alert.alert('Görev oluştur', `Bölge ${secili.bolge} için görev formu, saha ekibi simülasyonuyla birlikte (Aşama 5–6) gelecek.`)
+            sim
+              ? gorevFormunuAc({ bolge: secili.bolge })
+              : Alert.alert('Simülasyon hazır değil', 'Sunucu bağlanıp modeller eğitilince görev oluşturulabilir.')
           }
+        />
+      ) : null}
+
+      {telefonCalisan ? (
+        <CalisanTelefonu
+          calisan={telefonCalisan}
+          kapat={() => setTelefonId(null)}
+          onYolTarifi={(b) => {
+            setTelefonId(null);
+            bolgeSec(b);
+          }}
         />
       ) : null}
     </View>
@@ -144,19 +192,7 @@ function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: Bolg
     ? plan.mevcut_arac != null ? `B${bolge.bolge} · ${plan.mevcut_arac}/${plan.gerekli_arac}` : `B${bolge.bolge} · ${plan.gerekli_arac} araç`
     : `B${bolge.bolge}`;
 
-  // Android: özel işaretçi görünümü yalnızca içerik değişince yeniden çizilsin
-  const [izle, setIzle] = useState(true);
-  const [oncekiAnahtar, setOncekiAnahtar] = useState(`${etiket}|${eksik}|${secili}`);
-  const anahtar = `${etiket}|${eksik}|${secili}`;
-  if (anahtar !== oncekiAnahtar) {
-    setOncekiAnahtar(anahtar);
-    setIzle(true);
-  }
-  useEffect(() => {
-    if (!izle) return;
-    const t = setTimeout(() => setIzle(false), 600);
-    return () => clearTimeout(t);
-  }, [izle]);
+  const izle = useYenidenCiz(`${etiket}|${eksik}|${secili}`);
 
   return (
     <>
@@ -190,6 +226,53 @@ function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: Bolg
       </Marker>
     </>
   );
+}
+
+/** Çalışan: rolüne göre ikon (kamyonet / şarj), durumuna göre renk */
+function CalisanIsaretcisi({ calisan: c, secili, onSec }: { calisan: Calisan; secili: boolean; onSec: () => void }) {
+  const r = calisanDurumRenkleri[c.durum];
+  const izle = useYenidenCiz(`${c.durum}|${secili}`);
+  return (
+    <Marker
+      coordinate={nokta(c.konum)}
+      anchor={{ x: 0.5, y: 0.5 }}
+      onPress={onSec}
+      tracksViewChanges={izle}
+      zIndex={secili ? 30 : 20}
+      accessibilityLabel={`${c.ad}, ${r.ad}`}
+    >
+      <View style={[s.calisan, { backgroundColor: r.nokta }, secili && s.calisanSecili]}>
+        <Ikon ad={c.rol === 'dağıtım' ? 'kamyonet' : 'simsek'} boyut={secili ? 16 : 12} renk={renk.yuzey} />
+      </View>
+    </Marker>
+  );
+}
+
+function DepoIsaretcisi({ konum }: { konum: Koordinat }) {
+  const izle = useYenidenCiz('depo');
+  return (
+    <Marker coordinate={nokta(konum)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={izle} zIndex={9} accessibilityLabel="Depo">
+      <View style={s.depo}>
+        <Ikon ad="depo" boyut={14} renk={renk.yuzey} />
+      </View>
+    </Marker>
+  );
+}
+
+/** Android: özel işaretçi görünümü yalnızca `anahtar` değişince kısa süre yeniden çizilir */
+function useYenidenCiz(anahtar: string): boolean {
+  const [izle, setIzle] = useState(true);
+  const [onceki, setOnceki] = useState(anahtar);
+  if (anahtar !== onceki) {
+    setOnceki(anahtar);
+    setIzle(true);
+  }
+  useEffect(() => {
+    if (!izle) return;
+    const t = setTimeout(() => setIzle(false), 600);
+    return () => clearTimeout(t);
+  }, [izle]);
+  return izle;
 }
 
 function HaritaButonu({ ikon, etiket, onPress, aktif }: { ikon: 'hedef' | 'katmanlar'; etiket: string; onPress: () => void; aktif?: boolean }) {
@@ -234,4 +317,14 @@ const s = StyleSheet.create({
   },
   rozet: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: kose.tam, borderWidth: 2 },
   rozetSecili: { transform: [{ scale: 1.08 }] },
+  calisan: {
+    width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: renk.yuzey, alignItems: 'center', justifyContent: 'center', ...golge.buton,
+  },
+  calisanSecili: { width: 32, height: 32, borderRadius: 16, borderWidth: 3 },
+  depo: { width: 26, height: 26, borderRadius: 7, backgroundColor: renk.metin, borderWidth: 2, borderColor: renk.yuzey, alignItems: 'center', justifyContent: 'center' },
+  calisanPaneli: {
+    backgroundColor: renk.yuzey, borderTopLeftRadius: kose.sayfa, borderTopRightRadius: kose.sayfa, marginTop: -18,
+    paddingTop: bosluk.m, paddingHorizontal: bosluk.xxl, paddingBottom: bosluk.xl, gap: bosluk.m, ...golge.panel,
+  },
+  tutamac: { width: 40, height: 4, borderRadius: 2, backgroundColor: renk.kenarGuclu, alignSelf: 'center' },
 });

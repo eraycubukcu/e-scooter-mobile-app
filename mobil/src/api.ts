@@ -1,6 +1,8 @@
 // Tüm backend çağrıları. Hatalar kullanıcıya gösterilebilir Türkçe mesajlarla ApiHatasi olarak fırlatılır.
 
-import type { Bolge, Hava, Istasyon, Plan, Saglik, Senaryo } from './tipler';
+import type {
+  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, Plan, Saglik, Senaryo, SimDurumu,
+} from './tipler';
 
 const ZAMAN_ASIMI_MS = 6000;
 
@@ -98,6 +100,19 @@ export const api = {
   senaryoAyarla: (adres: string, senaryo: Senaryo) =>
     istek<{ senaryo: Senaryo }>(adres, '/hava/senaryo', { method: 'POST', body: JSON.stringify(senaryo) }),
   senaryoKaldir: (adres: string) => istek<{ senaryo: null }>(adres, '/hava/senaryo', { method: 'DELETE' }),
+
+  // Saha ekibi simülasyonu
+  simulasyon: (adres: string) => istek<SimDurumu>(adres, '/simulasyon'),
+  simulasyonAyarla: (adres: string, ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
+    istek<SimDurumu>(adres, '/simulasyon', { method: 'POST', body: JSON.stringify(ayar) }),
+  calisanlar: (adres: string) => istek<Calisan[]>(adres, '/calisanlar'),
+  bildirimler: (adres: string, calisanId: number) => istek<CalisanBildirimi[]>(adres, `/calisanlar/${calisanId}/bildirimler`),
+  gorevler: (adres: string) => istek<Gorev[]>(adres, '/gorevler'),
+  gorevOlustur: (adres: string, gorev: GorevIstegi) =>
+    istek<Gorev>(adres, '/gorevler', { method: 'POST', body: JSON.stringify(gorev) }),
+  gorevIptal: (adres: string, id: number) =>
+    istek<Gorev>(adres, `/gorevler/${id}`, { method: 'PATCH', body: JSON.stringify({ durum: 'iptal' }) }),
+  olaylar: (adres: string, sonra: number) => istek<Olay[]>(adres, `/olaylar?sonra=${sonra}`),
 };
 
 /** Hata nesnesinden kullanıcıya gösterilecek mesaj. */

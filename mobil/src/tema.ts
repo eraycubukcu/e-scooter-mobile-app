@@ -131,3 +131,34 @@ export const uyariRenkleri: Record<string, UyariRenkleri> = {
 
 // --- Grafik -----------------------------------------------------------------------
 export const grafik = { normal: renk.ana, yogun: renk.hata };
+
+// --- Görev türleri ve çalışan durumları ---------------------------------------------
+export type GorevRenkleri = { zemin: string; yazi: string; cubuk: string; ad: string; birim: string };
+
+export const gorevRenkleri: Record<string, GorevRenkleri> = {
+  TAKVİYE: { zemin: renk.anaAcik, yazi: renk.ana, cubuk: renk.ana, ad: 'Takviye', birim: 'araç' },
+  TOPLAMA: { zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, cubuk: renk.bilgi, ad: 'Toplama', birim: 'araç' },
+  ŞARJ: { zemin: renk.uyariZemin, yazi: renk.uyariYazi, cubuk: renk.uyari, ad: 'Şarj', birim: 'batarya' },
+};
+
+export type DurumRenkleri = { ad: string; zemin: string; yazi: string; nokta: string };
+
+export const calisanDurumRenkleri: Record<string, DurumRenkleri> = {
+  müsait: { ad: 'Müsait', zemin: renk.basariZemin, yazi: renk.basariYazi, nokta: renk.basari },
+  yolda: { ad: 'Yolda', zemin: renk.anaAcik, yazi: renk.ana, nokta: renk.ana },
+  görevde: { ad: 'Görevde', zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, nokta: renk.bilgi },
+  mola: { ad: 'Molada', zemin: renk.notrZemin, yazi: renk.metinUcuncul, nokta: renk.metinSoluk },
+};
+
+/** Çalışan avatarı: kişiye sabit renk; moladayken gri */
+const AVATAR = ['#14181F', '#B07A00', '#2563EB', '#2F7D4F', '#C56F05', '#6D4FC2', '#0F5F57', '#8E2413'];
+export const avatarRengi = (id: number, molada = false) => (molada ? renk.notr : AVATAR[(id - 1) % AVATAR.length]);
+
+/** "Çalışan gözünden" telefon ekranı (koyu teal kilit ekranı) */
+export const telefon = {
+  ust: '#0F2321',
+  zemin: '#1A302D',
+  ikincilYazi: '#B9CCC8',
+  bildirim: '#F4F5F2',
+  eskiBildirim: '#CDD3CF',
+};

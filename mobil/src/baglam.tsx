@@ -1,5 +1,4 @@
-// Global durum: API adresi, bağlantı, plan ve bölge verisi, kullanıcı tercihleri.
-// Sonraki aşamalarda çalışanlar, görevler ve olaylar da buraya eklenecek.
+// Global durum: API adresi, bağlantı, plan ve bölge verisi, saha ekibi simülasyonu, kullanıcı tercihleri.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
@@ -8,13 +7,16 @@ import { AppState } from 'react-native';
 
 import { api, hataMesaji } from './api';
 import { planTarihi as tarihHesapla } from './bicim';
-import type { Bolge, Hava, Istasyon, Plan, PlanGunu, Saglik, Senaryo } from './tipler';
+import type {
+  Bolge, Calisan, Gorev, GorevFormuBaslangici, GorevIstegi, Hava, Istasyon, Plan, PlanGunu, Saglik, Senaryo, SimBolge, SimDurumu,
+} from './tipler';
 
 const ANAHTAR_ADRES = 'api_adresi';
 const ANAHTAR_PLAN_GUNU = 'plan_gunu';
 const ANAHTAR_BILDIRIM = 'bildirim_acik';
 const SAGLIK_ARALIGI_MS = 5000;
 const PLAN_ARALIGI_MS = 10 * 60 * 1000;
+const SIM_ARALIGI_MS = 3000;
 const BACKEND_PORT = 8000;
 
 export type BaglantiDurumu = 'bilinmiyor' | 'bagli' | 'yok';
@@ -49,6 +51,22 @@ type Baglam = {
   seciliBolge: number | null;
   setSeciliBolge: (b: number | null) => void;
 
+  // Saha ekibi simülasyonu (3 sn'de bir yoklanır)
+  sim: SimDurumu | null;
+  simBolgeleri: Map<number, SimBolge>; // yalnızca plan günü simülasyon günüyse dolu
+  calisanlar: Calisan[];
+  gorevler: Gorev[];
+  simHatasi: string | null;
+  simYenile: () => Promise<void>;
+  simAyarla: (ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => Promise<void>;
+  gorevOlustur: (istek: GorevIstegi) => Promise<Gorev>;
+  gorevIptal: (id: number) => Promise<void>;
+
+  // Yeni görev formu (her ekrandan açılabilir)
+  gorevFormu: GorevFormuBaslangici | null;
+  gorevFormunuAc: (baslangic?: GorevFormuBaslangici) => void;
+  gorevFormunuKapat: () => void;
+
   // Tercihler
   bildirimAcik: boolean;
   bildirimDegistir: (acik: boolean) => Promise<void>;
@@ -71,7 +89,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [planGunu, setPlanGunu] = useState<PlanGunu>('yarin');
   const [bildirimAcik, setBildirimAcik] = useState(true);
 
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [planHam, setPlan] = useState<Plan | null>(null);
   const [hava, setHava] = useState<Hava | null>(null);
   const [planYukleniyor, setPlanYukleniyor] = useState(false);
   const [planHatasi, setPlanHatasi] = useState<string | null>(null);
@@ -79,6 +97,11 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [bolgeler, setBolgeler] = useState<Bolge[]>([]);
   const [istasyonlar, setIstasyonlar] = useState<Istasyon[] | null>(null);
   const [seciliBolge, setSeciliBolge] = useState<number | null>(null);
+  const [sim, setSim] = useState<SimDurumu | null>(null);
+  const [calisanlar, setCalisanlar] = useState<Calisan[]>([]);
+  const [gorevler, setGorevler] = useState<Gorev[]>([]);
+  const [simHatasi, setSimHatasi] = useState<string | null>(null);
+  const [gorevFormu, setGorevFormu] = useState<GorevFormuBaslangici | null>(null);
 
   // Eski bir isteğin yanıtı, adres/tarih değiştikten sonra gelirse yok sayılsın
   const adresRef = useRef(apiAdresi);
@@ -164,6 +187,75 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     [planYenile],
   );
 
+  // --- Saha ekibi simülasyonu -------------------------------------------------------------
+  const bitenSayisi = useRef<number | null>(null);
+  const simYenile = useCallback(async () => {
+    const adres = adresRef.current;
+    try {
+      const [d, c, g] = await Promise.all([api.simulasyon(adres), api.calisanlar(adres), api.gorevler(adres)]);
+      if (adresRef.current !== adres) return;
+      setSim(d);
+      setCalisanlar(c);
+      setGorevler(g);
+      setSimHatasi(null);
+      // Görev bitince/iptal olunca plan uyarıları (takviye ihtiyacı) güncellensin
+      const biten = (d.gorev_durumlari.tamamlandı ?? 0) + (d.gorev_durumlari.iptal ?? 0);
+      if (bitenSayisi.current !== null && biten !== bitenSayisi.current) planYenile();
+      bitenSayisi.current = biten;
+    } catch (e) {
+      if (adresRef.current !== adres) return;
+      setSimHatasi(hataMesaji(e));
+    }
+  }, [planYenile]);
+
+  useOnPlandaTekrarla(modelHazir, SIM_ARALIGI_MS, simYenile, apiAdresi);
+
+  const simAyarla = useCallback(
+    async (ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => {
+      const d = await api.simulasyonAyarla(adresRef.current, ayar);
+      setSim(d);
+      await simYenile();
+      if (ayar.sifirla) await planYenile();
+    },
+    [simYenile, planYenile],
+  );
+
+  const gorevOlustur = useCallback(
+    async (istek: GorevIstegi) => {
+      const g = await api.gorevOlustur(adresRef.current, istek);
+      await simYenile();
+      return g;
+    },
+    [simYenile],
+  );
+
+  const gorevIptal = useCallback(
+    async (id: number) => {
+      await api.gorevIptal(adresRef.current, id);
+      await simYenile();
+    },
+    [simYenile],
+  );
+
+  const gorevFormunuAc = useCallback((b?: GorevFormuBaslangici) => setGorevFormu(b ?? {}), []);
+  const gorevFormunuKapat = useCallback(() => setGorevFormu(null), []);
+
+  // Plan günü simülasyon günüyse bölgelerdeki anlık araç sayısı plana işlenir
+  const simBolgeleri = useMemo(
+    () => new Map(sim && sim.tarih === planTarihi ? sim.bolgeler.map((b) => [b.bolge, b]) : []),
+    [sim, planTarihi],
+  );
+  const plan = useMemo<Plan | null>(() => {
+    if (!planHam || !simBolgeleri.size || planHam.tarih !== planTarihi) return planHam;
+    return {
+      ...planHam,
+      bolgeler: planHam.bolgeler.map((b) => {
+        const c = simBolgeleri.get(b.bolge);
+        return c ? { ...b, mevcut_arac: c.mevcut_arac, eksik_arac: Math.max(0, b.gerekli_arac - c.mevcut_arac) } : b;
+      }),
+    };
+  }, [planHam, simBolgeleri, planTarihi]);
+
   // --- Bölgeler ve istasyonlar (adres başına bir kez) ---------------------------------
   useEffect(() => {
     if (baglanti !== 'bagli') return;
@@ -189,6 +281,10 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     setHava(null);
     setBolgeler([]);
     setIstasyonlar(null);
+    setSim(null);
+    setCalisanlar([]);
+    setGorevler([]);
+    bitenSayisi.current = null;
     await AsyncStorage.setItem(ANAHTAR_ADRES, adres);
   }, []);
 
@@ -209,11 +305,15 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, bildirimAcik, bildirimDegistir,
+      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat,
     }),
     [
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, bildirimAcik, bildirimDegistir,
+      sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, gorevOlustur, gorevIptal,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat,
     ],
   );
 

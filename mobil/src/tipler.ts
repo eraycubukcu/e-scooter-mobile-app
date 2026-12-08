@@ -143,3 +143,98 @@ export type Plan = {
 };
 
 export type PlanGunu = 'bugun' | 'yarin';
+
+// --- Saha ekibi simülasyonu (backend/app/simulasyon.py) ----------------------------
+export type GorevTuru = 'TAKVİYE' | 'TOPLAMA' | 'ŞARJ';
+export type GorevDurumu = 'bekliyor' | 'atandı' | 'yolda' | 'uygulanıyor' | 'tamamlandı' | 'iptal';
+export type CalisanRolu = 'dağıtım' | 'şarj';
+export type CalisanDurumu = 'müsait' | 'yolda' | 'görevde' | 'mola';
+
+export type Gorev = {
+  id: number;
+  tur: GorevTuru;
+  bolge: number;
+  adet: number;
+  durum: GorevDurumu;
+  asama: string;
+  calisan_id: number | null;
+  calisan_ad: string | null;
+  olusturma: string; // "2026-12-09T13:01" (Türkiye saati)
+  atama: string | null;
+  son_saat: string;
+  bitis: string | null;
+  tahmini_bitis: string | null;
+  gecikiyor: boolean;
+  kaynak: 'manuel' | 'otomatik';
+  ilgili_uyari_id: string | null;
+  depo_ugragi: boolean;
+  ilerleme: number; // 0–1
+  kalan_km: number;
+  uygulanan: number | null;
+};
+
+export type Calisan = {
+  id: number;
+  ad: string;
+  rol: CalisanRolu;
+  konum: Koordinat;
+  durum: CalisanDurumu;
+  kapasite: number;
+  yuk: number;
+  aktif_gorev_id: number | null;
+  aktif_gorev: Gorev | null;
+  hedef: Koordinat | null;
+  kalan_km: number | null;
+  mola_bitis: string | null;
+  bildirim_sayisi: number;
+};
+
+export type CalisanBildirimi = { id: number; zaman: string; baslik: string; mesaj: string; gorev_id: number | null };
+
+export type OlayTuru = 'GÖREV_ATANDI' | 'GÖREV_TAMAMLANDI' | 'GÖREV_İPTAL' | 'UYARI' | 'ÇALIŞAN_MÜSAİT' | 'SİMÜLASYON';
+
+export type Olay = {
+  id: number;
+  zaman: string;
+  tur: OlayTuru;
+  baslik: string;
+  mesaj: string;
+  calisan_id: number | null;
+  gorev_id: number | null;
+  bolge: number | null;
+};
+
+export type SimBolge = {
+  bolge: number;
+  mevcut_arac: number;
+  gerekli_arac: number;
+  eksik_arac: number;
+  birikim: number;
+  ort_batarya: number;
+  hazir_olma_saati: number;
+};
+
+export type SimDurumu = {
+  tarih: string;
+  saat: string;
+  saat_metni: string;
+  hiz_carpani: number;
+  duraklatildi: boolean;
+  otomatik: boolean;
+  depo: Koordinat;
+  son_olay_id: number;
+  calisan_durumlari: Partial<Record<CalisanDurumu, number>>;
+  gorev_durumlari: Partial<Record<GorevDurumu, number>>;
+  bolgeler: SimBolge[];
+};
+
+export type GorevIstegi = {
+  bolge: number;
+  tur: GorevTuru;
+  adet: number;
+  calisan_id?: number | null;
+  ilgili_uyari_id?: string | null;
+};
+
+/** Görev formunu açarken önceden doldurulacak alanlar */
+export type GorevFormuBaslangici = { bolge?: number; tur?: GorevTuru; adet?: number; uyariId?: string };
