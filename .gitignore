@@ -1,0 +1,7 @@
+backend/veri/
+__pycache__/
+.venv/
+node_modules/
+.expo/
+*.parquet
+.env

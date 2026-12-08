@@ -1,0 +1,119 @@
+"""Üç talep modelini parquet verisinden eğitir (notebook 5, bölüm 2).
+
+Colab'da kaydedilen .joblib dosyaları farklı scikit-learn sürümünde açılmadığı
+için modeller her açılışta yeniden eğitilir. Özellikler ve hiperparametreler
+kaydedilen modellerle birebir aynıdır.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+from . import ayarlar
+from .veri import Veri
+
+TAKVIM = ["hafta_sonu", "tatil", "arife", "okul_donemi"]
+HAVA_SAATLIK = ["precipitation", "wind_speed_10m", "relative_humidity_2m", "snowfall"]
+
+SEHIR_OZELLIKLER = ["saat", "sicaklik", "gun", "ay", *HAVA_SAATLIK, *TAKVIM]
+YOGUN_OZELLIKLER = [
+    "saat_sin", "saat_cos", "ay_sin", "ay_cos", "gun_sin", "gun_cos",
+    "sicaklik", "sicaklik2", *HAVA_SAATLIK, *TAKVIM,
+]
+BOLGE_OZELLIKLER = [
+    "bolge", "is_gunu", "gun", "ay", "acik_istasyon",
+    "sicaklik_ort", "sicaklik_max", "yagis_toplam", "gunduz_yagisli_saat",
+    "ruzgar_ort", "kar_toplam", *TAKVIM,
+]
+
+
+def saatlik_ozellik(df: pd.DataFrame) -> pd.DataFrame:
+    """Saatlik tabloya model özelliklerini ekler (saat, gun, ay ve hava sütunları gerekli)."""
+    df = df.copy()
+    df["sicaklik"] = df["temperature_2m"]
+    df["sicaklik2"] = df["sicaklik"] ** 2
+    for sutun, periyot in (("saat", 24), ("ay", 12), ("gun", 7)):
+        aci = 2 * np.pi * df[sutun] / periyot
+        df[f"{sutun}_sin"] = np.sin(aci)
+        df[f"{sutun}_cos"] = np.cos(aci)
+    return df
+
+
+def sehir_modeli(derece: int = ayarlar.POLINOM_DERECESI) -> Pipeline:
+    on_isleme = ColumnTransformer([
+        ("poli", Pipeline([
+            ("olcek", StandardScaler()),
+            ("poli", PolynomialFeatures(degree=derece, include_bias=False)),
+        ]), ["saat", "sicaklik"]),
+        ("dogrusal", StandardScaler(), [o for o in SEHIR_OZELLIKLER if o not in ("saat", "sicaklik")]),
+    ])
+    return Pipeline([("on", on_isleme), ("lr", LinearRegression())])
+
+
+def yogun_modeli() -> Pipeline:
+    return Pipeline([
+        ("o", StandardScaler()),
+        ("m", LogisticRegression(class_weight="balanced", max_iter=2000)),
+    ])
+
+
+def bolge_modeli() -> RandomForestRegressor:
+    return RandomForestRegressor(
+        n_estimators=ayarlar.RF_AGAC_SAYISI,
+        min_samples_leaf=ayarlar.RF_MIN_YAPRAK,
+        random_state=ayarlar.RF_RASTGELE_DURUM,
+        n_jobs=-1,
+    )
+
+
+@dataclass
+class Modeller:
+    sehir: Pipeline
+    yogun: Pipeline
+    bolge: RandomForestRegressor
+    yogun_esik: float
+    egitim_suresi_sn: float
+    sehir_kiralama_max: float  # tahminleri makul aralıkta tutmak için (plan motoru kullanır)
+    bolge_kiralama_max: dict[int, float]
+
+    def ozet(self) -> dict:
+        return {
+            "sehir": "Polinomal regresyon (derece %d)" % ayarlar.POLINOM_DERECESI,
+            "bolge": "Random Forest (%d ağaç)" % ayarlar.RF_AGAC_SAYISI,
+            "yogun_saat": "Lojistik regresyon (yoğun: > %g kiralama/saat)" % self.yogun_esik,
+            "egitim_suresi_sn": round(self.egitim_suresi_sn, 2),
+        }
+
+
+def modelleri_egit(veri: Veri) -> Modeller:
+    bas = time.perf_counter()
+
+    saatlik = saatlik_ozellik(veri.sehir_saatlik)
+    y_saat = saatlik["kiralama"]
+
+    sehir = sehir_modeli().fit(saatlik[SEHIR_OZELLIKLER], y_saat)
+
+    esik = float(ayarlar.YOGUN_SAAT_ESIGI)
+    yogun = yogun_modeli().fit(saatlik[YOGUN_OZELLIKLER], (y_saat > esik).astype(int))
+
+    gunluk = veri.bolge_gunluk
+    bolge = bolge_modeli().fit(gunluk[BOLGE_OZELLIKLER], gunluk["kiralama"])
+
+    return Modeller(
+        sehir=sehir,
+        yogun=yogun,
+        bolge=bolge,
+        yogun_esik=esik,
+        egitim_suresi_sn=time.perf_counter() - bas,
+        sehir_kiralama_max=float(y_saat.max()),
+        bolge_kiralama_max={int(b): float(m) for b, m in gunluk.groupby("bolge")["kiralama"].max().items()},
+    )
