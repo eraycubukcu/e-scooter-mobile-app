@@ -22,7 +22,7 @@ function bildirimIkonu(b: CalisanBildirimi): { ikon: IkonAdi; zemin: string } {
   return { ikon: 'plan_gunu', zemin: renk.bilgi };
 }
 
-/** Simülasyon saatine göre "şimdi" / "5 dk önce" / "14:32" */
+/** Saha saatine göre "şimdi" / "5 dk önce" / "14:32" */
 function ne_zaman(zaman: string, simdi: string | undefined): string {
   if (!simdi || zaman.slice(0, 10) !== simdi.slice(0, 10)) return saatDk(zaman);
   const dk = (h: string) => Number(h.slice(11, 13)) * 60 + Number(h.slice(14, 16));
@@ -73,12 +73,12 @@ export function CalisanTelefonu({
           </Pressable>
           <View style={{ flex: 1 }}>
             <Metin agirlik="kalin" boyut={16} renk={renk.yuzey} numberOfLines={1}>{calisan.ad}’ın telefonu</Metin>
-            <Metin boyut={12} renk={telefon.ikincilYazi}>Simülasyon · çalışanın gördüğü bildirimler</Metin>
+            <Metin boyut={12} renk={telefon.ikincilYazi}>Çalışanın telefonuna giden bildirimler</Metin>
           </View>
         </View>
 
         <ScrollView contentContainerStyle={s.govde}>
-          <View style={s.saatAlani} accessibilityLabel={`Simülasyon saati ${sim?.saat_metni ?? ''}`}>
+          <View style={s.saatAlani} accessibilityLabel={`Saat ${sim?.saat_metni ?? ''}`}>
             <Metin boyut={16} renk={telefon.ikincilYazi}>{sim ? tarihUzun(sim.tarih) : ''}</Metin>
             <Metin style={s.saat}>{sim?.saat_metni ?? '––:––'}</Metin>
           </View>

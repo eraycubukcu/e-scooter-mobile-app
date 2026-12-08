@@ -103,7 +103,7 @@ export const api = {
 
   // Saha ekibi simülasyonu
   simulasyon: (adres: string) => istek<SimDurumu>(adres, '/simulasyon'),
-  simulasyonAyarla: (adres: string, ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
+  simulasyonAyarla: (adres: string, ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
     istek<SimDurumu>(adres, '/simulasyon', { method: 'POST', body: JSON.stringify(ayar) }),
   otomatikAyarla: (adres: string, acik: boolean) =>
     istek<SimDurumu>(adres, '/otomatik', { method: 'POST', body: JSON.stringify({ acik }) }),

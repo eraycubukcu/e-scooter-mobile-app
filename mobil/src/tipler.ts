@@ -218,6 +218,8 @@ export type SimDurumu = {
   tarih: string;
   saat: string;
   saat_metni: string;
+  /** true: saha gerçek saatle akar; false: sunum modu (hızlı saat) */
+  canli: boolean;
   hiz_carpani: number;
   duraklatildi: boolean;
   otomatik: boolean;

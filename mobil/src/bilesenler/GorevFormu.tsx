@@ -135,7 +135,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             {simYok ? (
               <View style={[s.not, s.notHata]}>
                 <Metin boyut={13} renk={renk.hataYazi}>
-                  {baglanti === 'yok' ? 'Sunucuya bağlanılamıyor.' : 'Simülasyon henüz başlamadı; modeller eğitilince hazır olur.'}
+                  {baglanti === 'yok' ? 'Sunucuya bağlanılamıyor.' : 'Saha verisi henüz hazır değil; modeller eğitilince açılır.'}
                 </Metin>
               </View>
             ) : null}

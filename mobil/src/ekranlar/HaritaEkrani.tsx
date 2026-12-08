@@ -167,7 +167,7 @@ export function HaritaEkrani() {
           onGorevOlustur={() =>
             sim
               ? gorevFormunuAc({ bolge: secili.bolge })
-              : uyari('Simülasyon hazır değil', 'Sunucu bağlanıp modeller eğitilince görev oluşturulabilir.')
+              : uyari('Saha verisi hazır değil', 'Sunucu bağlanıp modeller eğitilince görev oluşturulabilir.')
           }
         />
       ) : null}

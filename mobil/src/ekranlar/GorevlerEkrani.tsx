@@ -11,7 +11,7 @@ import { Ikon } from '../bilesenler/Ikon';
 import { olayGorunumu } from '../bilesenler/OlayBandi';
 import { GorevKarti, gorevBasligi } from '../bilesenler/SahaBilesenleri';
 import { Anahtar, Bolum, BosDurum, Buton, Metin, Segment, Yukleniyor } from '../bilesenler/Temel';
-import { saatDk } from '../bicim';
+import { saatDk, sahaSaati } from '../bicim';
 import { bosluk, kose, renk } from '../tema';
 import { uyari } from '../uyari';
 import type { Gorev } from '../tipler';
@@ -84,7 +84,7 @@ export function GorevlerEkrani() {
     <View style={{ flex: 1, backgroundColor: renk.arkaplan }}>
       <EkranBasligi
         baslik="Görevler"
-        altBaslik={sim ? `Simülasyon saati ${sim.saat_metni}${sim.duraklatildi ? ' · duraklatıldı' : ''}` : undefined}
+        altBaslik={sim ? sahaSaati(sim) : undefined}
         sag={
           <Pressable
             onPress={() => gorevFormunuAc()}
@@ -126,11 +126,11 @@ export function GorevlerEkrani() {
         {!sim ? (
           simHatasi && baglanti === 'bagli' ? (
             <Bolum>
-              <BosDurum ikon="baglanti_yok" baslik="Simülasyon alınamadı" aciklama={simHatasi}
+              <BosDurum ikon="baglanti_yok" baslik="Saha verisi alınamadı" aciklama={simHatasi}
                 eylem={<Buton baslik="Tekrar dene" tur="cerceve" onPress={yenile} style={{ marginTop: bosluk.s }} />} />
             </Bolum>
           ) : (
-            <Yukleniyor metin={baglanti === 'yok' ? 'Sunucu bekleniyor…' : 'Simülasyon başlatılıyor…'} />
+            <Yukleniyor metin={baglanti === 'yok' ? 'Sunucu bekleniyor…' : 'Saha verisi hazırlanıyor…'} />
           )
         ) : liste.length ? (
           liste.map((g) => <GorevKarti key={g.id} gorev={g} sim={sim} onPress={() => gorevSecenekleri(g)} />)

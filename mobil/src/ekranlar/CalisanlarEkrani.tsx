@@ -55,7 +55,7 @@ export function CalisanlarEkrani() {
         {!sim ? (
           simHatasi && baglanti === 'bagli' ? (
             <Bolum>
-              <BosDurum ikon="baglanti_yok" baslik="Simülasyon alınamadı" aciklama={simHatasi}
+              <BosDurum ikon="baglanti_yok" baslik="Saha verisi alınamadı" aciklama={simHatasi}
                 eylem={<Buton baslik="Tekrar dene" tur="cerceve" onPress={yenile} style={{ marginTop: bosluk.s }} />} />
             </Bolum>
           ) : (

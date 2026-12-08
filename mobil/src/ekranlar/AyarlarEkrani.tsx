@@ -29,21 +29,38 @@ export function AyarlarEkrani() {
     try {
       await simAyarla(ayar);
     } catch (e) {
-      uyari('Simülasyon ayarlanamadı', hataMesaji(e));
+      uyari('Saha ayarı değiştirilemedi', hataMesaji(e));
     } finally {
       setSimIsleniyor(null);
     }
   };
 
-  const sifirla = () =>
+  const sabahaSar = () =>
     uyari(
-      'Simülasyon sıfırlansın mı?',
-      'Tüm görevler silinir, çalışanlar ve bölgeler 06:00 başlangıç durumuna döner.',
+      'Gün sabaha sarılsın mı?',
+      'Sunumdaki görevler silinir; çalışanlar ve bölgeler bugünün 06:00 başlangıç durumuna döner.',
       [
         { text: 'Vazgeç', style: 'cancel' },
-        { text: 'Sıfırla', style: 'destructive', onPress: () => simDegistir('sifirla', { sifirla: true }) },
+        { text: 'Sabaha sar', style: 'destructive', onPress: () => simDegistir('sifirla', { sifirla: true }) },
       ],
     );
+
+  // Sunum modu kapanınca saha şu anki saatten yeniden kurulur (sunum saati ileride olabilir)
+  const sunumModu = (acik: boolean) => {
+    if (acik) {
+      simDegistir('sunum', { hiz_carpani: 5 });
+      return;
+    }
+    uyari(
+      'Canlıya dönülsün mü?',
+      'Saha gerçek saate döner ve şu anki durumdan yeniden kurulur; sunumda açılan görevler silinir.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Canlıya dön', onPress: () => simDegistir('sunum', { canli: true }) },
+      ],
+    );
+  };
+  const sunum = !!sim && !sim.canli;
   const [girdi, setGirdi] = useState(apiAdresi);
   const [testEdiliyor, setTestEdiliyor] = useState(false);
   const [sonuc, setSonuc] = useState<TestSonucu | null>(null);
@@ -121,31 +138,45 @@ export function AyarlarEkrani() {
         </Bolum>
 
         <Bolum
-          baslik="Simülasyon"
+          baslik="Saha saati"
           sag={sim ? <Metin agirlik="yariKalin" boyut={13} renk={sim.duraklatildi ? renk.uyariYazi : renk.ana}>
-            {tarihKisa(sim.tarih)} {sim.saat_metni}{sim.duraklatildi ? ' · duraklatıldı' : ''}
+            {sim.canli ? 'Canlı · ' : ''}{tarihKisa(sim.tarih)} {sim.saat_metni}{sim.duraklatildi ? ' · duraklatıldı' : ''}
           </Metin> : null}
         >
-          <Metin boyut={12} renk={renk.metinIkincil}>
-            Hız: 1 gerçek saniye = {sim ? `${String(sim.hiz_carpani).replace('.', ',')} simülasyon dakikası` : '1 simülasyon dakikası'}
-          </Metin>
-          <Segment
-            secenekler={[{ deger: '1', ad: '1×' }, { deger: '5', ad: '5×' }, { deger: '20', ad: '20×' }]}
-            deger={sim ? String(sim.hiz_carpani) : '1'}
-            onChange={(d) => simDegistir('hiz', { hiz_carpani: Number(d) })}
-            devreDisi={!sim || !!simIsleniyor}
-          />
-          <View style={s.ikiliButon}>
-            <Buton
-              baslik={sim?.duraklatildi ? 'Devam et' : 'Duraklat'}
-              tur="notr"
-              devreDisi={!sim}
-              yukleniyor={simIsleniyor === 'duraklat'}
-              onPress={() => simDegistir('duraklat', { duraklat: !sim?.duraklatildi })}
-              style={{ flex: 1 }}
-            />
-            <Buton baslik="Sıfırla" tur="tehlike" devreDisi={!sim} yukleniyor={simIsleniyor === 'sifirla'} onPress={sifirla} style={{ flex: 1 }} />
+          <View style={s.anahtarSatiri}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Metin agirlik="yariKalin" boyut={14}>Sunum modu</Metin>
+              <Metin boyut={12} renk={renk.metinIkincil}>
+                {sunum
+                  ? 'Açık · saat hızlı akar; bir iş gününü birkaç dakikada göstermek için'
+                  : 'Kapalı · çalışanlar ve görevler gerçek saatle ilerliyor'}
+              </Metin>
+            </View>
+            <Anahtar acik={sunum} onChange={sunumModu} etiket="Sunum modu" devreDisi={!sim || !!simIsleniyor} />
           </View>
+          {sunum && sim ? (
+            <>
+              <Metin boyut={12} renk={renk.metinIkincil}>
+                Hız: 1 saniye = {String(sim.hiz_carpani).replace('.', ',')} dakika
+              </Metin>
+              <Segment
+                secenekler={[{ deger: '1', ad: '1×' }, { deger: '5', ad: '5×' }, { deger: '20', ad: '20×' }]}
+                deger={String(sim.hiz_carpani)}
+                onChange={(d) => simDegistir('hiz', { hiz_carpani: Number(d) })}
+                devreDisi={!!simIsleniyor}
+              />
+              <View style={s.ikiliButon}>
+                <Buton
+                  baslik={sim.duraklatildi ? 'Devam et' : 'Duraklat'}
+                  tur="notr"
+                  yukleniyor={simIsleniyor === 'duraklat'}
+                  onPress={() => simDegistir('duraklat', { duraklat: !sim.duraklatildi })}
+                  style={{ flex: 1 }}
+                />
+                <Buton baslik="Sabaha sar" tur="tehlike" yukleniyor={simIsleniyor === 'sifirla'} onPress={sabahaSar} style={{ flex: 1 }} />
+              </View>
+            </>
+          ) : null}
           {!sim ? <Metin boyut={12} renk={renk.metinSoluk}>Sunucuya bağlanınca ve modeller eğitilince kullanılabilir.</Metin> : null}
         </Bolum>
 

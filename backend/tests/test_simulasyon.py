@@ -354,3 +354,42 @@ def test_otomatik_uc_noktasi(istemci):
     assert istemci.post("/simulasyon", json={"sifirla": True}).json()["otomatik"] is True
     assert istemci.post("/otomatik", json={"acik": False}).json()["otomatik"] is False
     assert istemci.post("/otomatik", json={}).status_code == 422
+
+
+# --- Canlı mod: saha saati gerçek saate bağlı --------------------------------------------
+def test_canli_ilerle_gercek_saate_yetisir(veri, plan):
+    from datetime import datetime, timedelta
+    bas = datetime.combine(TARIH, datetime.min.time()).replace(hour=14, minute=7)
+    sim = Simulasyon(veri, plan, talep=False, baslangic=bas, canli=True)
+    assert sim.durum_json()["saat_metni"] == "14:07" and sim.durum_json()["canli"] is True
+    sim.canli_ilerle(bas + timedelta(minutes=5, seconds=40))
+    assert sim.saat == bas + timedelta(minutes=5)
+    sim.canli_ilerle(bas)  # geri gitmez
+    assert sim.saat == bas + timedelta(minutes=5)
+    # Uzun kesintide en fazla bir gün telafi edilir
+    sim.canli_ilerle(bas + timedelta(days=3))
+    assert sim.saat == bas + timedelta(days=3)
+
+
+def test_hiz_secmek_sunum_moduna_gecirir(veri, plan):
+    sim = Simulasyon(veri, plan, talep=False, canli=True)
+    sim.ayarla(hiz=20)
+    assert sim.canli is False and sim.hiz == 20
+
+
+def test_canli_ve_sunum_modu_uc_noktasi(istemci):
+    from app.plan import simdi
+    s = istemci.post("/simulasyon", json={"canli": True, "duraklat": True}).json()
+    an = simdi()
+    assert s["canli"] is True and s["tarih"] == an.date().isoformat()
+    assert abs((an - __import__("datetime").datetime.fromisoformat(s["saat"])).total_seconds()) <= 120
+
+    s = istemci.post("/simulasyon", json={"hiz_carpani": 5}).json()
+    assert s["canli"] is False and s["hiz_carpani"] == 5
+    s = istemci.post("/simulasyon", json={"sifirla": True, "tarih": "2026-12-10"}).json()
+    assert s["canli"] is False and s["tarih"] == "2026-12-10" and s["saat_metni"] == "06:00"
+
+    assert istemci.post("/simulasyon", json={"canli": True, "hiz_carpani": 5}).status_code == 422
+    s = istemci.post("/simulasyon", json={"canli": True}).json()
+    assert s["canli"] is True and s["tarih"] == simdi().date().isoformat()
+    assert istemci.post("/simulasyon", json={"sifirla": True, "tarih": "2026-12-10"}).status_code == 422

@@ -99,4 +99,10 @@ export function mesafeKm(a: [number, number], b: [number, number]): number {
 
 export const km = (x: number) => `${sayi(x, 1)} km`;
 
+/** Görevler/çalışan ekranlarında saha saatinin altyazısı */
+export function sahaSaati(sim: { canli: boolean; saat_metni: string; hiz_carpani: number; duraklatildi: boolean }): string {
+  const mod = sim.canli ? 'Canlı' : `Sunum modu · ${String(sim.hiz_carpani).replace('.', ',')}×`;
+  return `${mod} · ${sim.saat_metni}${sim.duraklatildi ? ' · duraklatıldı' : ''}`;
+}
+
 export const CALISAN_HIZ_KMH = 25; // backend ayarlar.CALISAN_HIZ_KMH

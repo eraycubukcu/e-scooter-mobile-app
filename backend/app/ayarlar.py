@@ -58,9 +58,10 @@ AKTIF_ISTASYON_GUN = 30
 
 # --- Saha ekibi simülasyonu (plan.md 3.3) ---------------------------------------
 DEPO_KONUM = (37.8716, 32.4930)          # Alaaddin Tepesi yakını; takviye araçları buradan çıkar
-SIM_BASLANGIC_SAATI = 6                  # simülasyon günü bu saatte başlar
-SIM_VARSAYILAN_HIZ = 1.0                 # 1 gerçek saniye = 1 simülasyon dakikası
+SIM_BASLANGIC_SAATI = 6                  # sunum modunda sıfırlanan gün bu saatte başlar (canlıda: şu an)
+SIM_VARSAYILAN_HIZ = 1.0                 # sunum modu: 1 gerçek saniye = 1 simülasyon dakikası
 SIM_HIZ_ARALIGI = (0.5, 60.0)
+CANLI_TELAFI_SINIRI_DK = 24 * 60        # canlı modda saat geride kalırsa en fazla bu kadar dakika telafi edilir
 SIM_TOHUM = 7                            # başlangıç durumları tekrarlanabilir olsun
 CALISAN_HIZ_KMH = 25
 KAMYONET_KAPASITE = 10                   # dağıtım: araç

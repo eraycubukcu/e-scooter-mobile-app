@@ -137,13 +137,17 @@ class Gorev:
 
 class Simulasyon:
     def __init__(self, veri: Veri, plan: dict, *, talep: bool = True, tohum: int = ayarlar.SIM_TOHUM,
-                 hiz: float = ayarlar.SIM_VARSAYILAN_HIZ, olay_baslangic_id: int = 0):
+                 hiz: float = ayarlar.SIM_VARSAYILAN_HIZ, olay_baslangic_id: int = 0,
+                 baslangic: datetime | None = None, canli: bool = False):
+        """`canli`: saha saati gerçek saate bağlıdır (`canli_ilerle`); değilse sunum modudur ve
+        her gerçek saniyede `hiz` dakika ilerler. `baslangic` verilmezse günün 06:00'sı."""
         self.kilit = threading.RLock()
         self.veri = veri
         self.talep = talep          # testlerde kapatılır: kiralama/akış araç sayısını değiştirmesin
         self.rng = random.Random(tohum)
         self.tarih = date.fromisoformat(plan["tarih"])
-        self.saat = datetime.combine(self.tarih, time(ayarlar.SIM_BASLANGIC_SAATI))
+        self.saat = baslangic or datetime.combine(self.tarih, time(ayarlar.SIM_BASLANGIC_SAATI))
+        self.canli = canli
         self.hiz = hiz
         self.duraklatildi = False
         self.otomatik = False
@@ -172,8 +176,12 @@ class Simulasyon:
         self._baslangic_durumu()
         self._calisanlari_olustur()
         self._gunun_plani(plan)
-        self._olay("SİMÜLASYON", "Simülasyon başladı",
-                   f"{self.tarih.strftime('%d.%m.%Y')} {_hhmm(self.saat)} · {len(self.calisanlar)} çalışan sahada")
+        if canli:
+            self._olay("SİMÜLASYON", "Saha takibi başladı",
+                       f"{self.tarih.strftime('%d.%m.%Y')} {_hhmm(self.saat)} · {len(self.calisanlar)} çalışan sahada")
+        else:
+            self._olay("SİMÜLASYON", "Sunum modu: gün başladı",
+                       f"{self.tarih.strftime('%d.%m.%Y')} {_hhmm(self.saat)} · saat hızlı akıyor · {len(self.calisanlar)} çalışan sahada")
         self._uyarilari_denetle()
 
     # --- Kurulum ----------------------------------------------------------------
@@ -480,6 +488,16 @@ class Simulasyon:
                 self._dakika_birikimi -= 1
                 self._adim()
 
+    def canli_ilerle(self, simdi: datetime) -> None:
+        """Canlı mod: saha saatini gerçek saate yetiştirir (dakika dakika)."""
+        with self.kilit:
+            fark = int((simdi - self.saat).total_seconds() // 60)
+            if fark > ayarlar.CANLI_TELAFI_SINIRI_DK:  # uzun kesinti: aradaki günleri oynatma
+                self.saat = simdi - timedelta(minutes=ayarlar.CANLI_TELAFI_SINIRI_DK)
+                fark = ayarlar.CANLI_TELAFI_SINIRI_DK
+            for _ in range(max(0, fark)):
+                self._adim()
+
     def plan_ayarla(self, plan: dict) -> None:
         """Yeni plan (senaryo ya da gün değişimi): hedefler güncellenir, sahadaki durum korunur."""
         with self.kilit:
@@ -494,6 +512,7 @@ class Simulasyon:
                 if not lo <= hiz <= hi:
                     raise SimHatasi(f"Hız çarpanı {lo:g}–{hi:g} arasında olmalı.", 422)
                 self.hiz = float(hiz)
+                self.canli = False   # hız seçmek sunum moduna geçirir
             if duraklat is not None:
                 self.duraklatildi = bool(duraklat)
 
@@ -702,6 +721,7 @@ class Simulasyon:
                 "tarih": self.tarih.isoformat(),
                 "saat": _iso(self.saat),
                 "saat_metni": _hhmm(self.saat),
+                "canli": self.canli,
                 "hiz_carpani": self.hiz,
                 "duraklatildi": self.duraklatildi,
                 "otomatik": self.otomatik,

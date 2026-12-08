@@ -26,6 +26,11 @@ def bugun() -> date:
     return datetime.now(TR_SAAT).date()
 
 
+def simdi() -> datetime:
+    """Türkiye saatiyle şu an (dakikaya yuvarlanmış, saat dilimi bilgisi olmadan)."""
+    return datetime.now(TR_SAAT).replace(tzinfo=None, second=0, microsecond=0)
+
+
 # --- Takvim -------------------------------------------------------------------
 @lru_cache(maxsize=16)
 def _tatiller(yil: int) -> holidays.HolidayBase:

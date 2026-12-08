@@ -63,7 +63,7 @@ type Baglam = {
   gorevler: Gorev[];
   simHatasi: string | null;
   simYenile: () => Promise<void>;
-  simAyarla: (ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => Promise<void>;
+  simAyarla: (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => Promise<void>;
   otomatikAyarla: (acik: boolean) => Promise<void>;
   gorevOlustur: (istek: GorevIstegi) => Promise<Gorev>;
   gorevIptal: (id: number) => Promise<void>;
@@ -238,11 +238,11 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   useOnPlandaTekrarla(modelHazir, SIM_ARALIGI_MS, simYenile, apiAdresi);
 
   const simAyarla = useCallback(
-    async (ayar: { hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => {
+    async (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => {
       const d = await api.simulasyonAyarla(adresRef.current, ayar);
       setSim(d);
       await simYenile();
-      if (ayar.sifirla) await planYenile();
+      if (ayar.sifirla || ayar.canli) await planYenile();
     },
     [simYenile, planYenile],
   );

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import hava as hava_modul
 from .hava import Senaryo
 from .modeller import Modeller, modelleri_egit
-from .plan import bugun, plan_olustur, varsayimlar
+from .plan import bugun, plan_olustur, simdi, varsayimlar
 from .simulasyon import SimHatasi, Simulasyon
 from .veri import Veri, istasyon_listesi, veri_yukle
 
@@ -45,26 +45,38 @@ def _plan_hesapla(t: date, mevcut_arac: dict[int, int] | None = None) -> dict:
     return plan_olustur(t, saatlik, kaynak, durum.veri, durum.modeller, mevcut_arac)
 
 
-def _simulasyon_kur(t: date | None = None, onceki: Simulasyon | None = None) -> Simulasyon:
-    """Simülasyonu verilen günün (varsayılan yarın) planıyla başlatır. Olay numaraları
-    sıfırlamada da artmaya devam eder ki uygulamanın yoklaması olay kaçırmasın."""
-    sim = Simulasyon(
-        durum.veri, _plan_hesapla(_tarih(t)),
+def _simulasyon_kur(t: date | None = None, onceki: Simulasyon | None = None, canli: bool | None = None) -> Simulasyon:
+    """Saha durumunu kurar. Canlı (varsayılan): bugün, şu anki saatten başlar ve gerçek saatle akar.
+    Sunum modu: verilen gün (varsayılan bugün) 06:00'dan başlar, `hiz` ile hızlı akar.
+    Olay numaraları sıfırlamada da artar ki uygulamanın yoklaması olay kaçırmasın."""
+    if canli is None:
+        canli = onceki.canli if onceki else True
+    if canli:
+        an = simdi()
+        gun, baslangic = an.date(), an
+    else:
+        gun, baslangic = t or bugun(), None
+    return Simulasyon(
+        durum.veri, _plan_hesapla(gun),
         hiz=onceki.hiz if onceki else 1.0,
         olay_baslangic_id=onceki.son_olay_id if onceki else 0,
+        baslangic=baslangic, canli=canli,
     )
-    return sim
 
 
 async def _simulasyon_dongusu() -> None:
-    """Her gerçek saniyede `hiz` kadar simülasyon dakikası ilerletir."""
+    """Canlı modda saha saatini gerçek saate yetiştirir; sunum modunda her gerçek saniyede
+    `hiz` kadar dakika ilerletir."""
     while True:
         await asyncio.sleep(1)
         sim = durum.sim
         if sim is None or sim.duraklatildi:
             continue
         try:
-            sim.ilerle(sim.hiz)
+            if sim.canli:
+                sim.canli_ilerle(simdi())
+            else:
+                sim.ilerle(sim.hiz)
             if sim.gun_degisti:  # gece yarısı: yeni günün hedefleri (hava ağdan gelebilir → thread)
                 sim.plan_ayarla(await asyncio.to_thread(_plan_hesapla, sim.tarih))
         except Exception:
@@ -215,10 +227,12 @@ class GorevGuncelleme(BaseModel):
 
 
 class SimulasyonAyari(BaseModel):
-    hiz_carpani: float | None = Field(None, description="1 gerçek saniye = kaç simülasyon dakikası")
+    canli: bool | None = Field(None, description="true: saha gerçek saatle akar (şu andan yeniden kurulur); "
+                                                 "false: sunum modu (hızlı saat)")
+    hiz_carpani: float | None = Field(None, description="Sunum modu: 1 gerçek saniye = kaç dakika (seçmek sunum moduna geçirir)")
     duraklat: bool | None = None
     sifirla: bool = False
-    tarih: date | None = Field(None, description="Sıfırlarken simülasyon günü (varsayılan yarın)")
+    tarih: date | None = Field(None, description="Sunum modunda sıfırlarken gün (varsayılan bugün)")
 
 
 @app.get("/simulasyon")
@@ -228,10 +242,17 @@ def simulasyon() -> dict:
 
 @app.post("/simulasyon")
 def simulasyon_ayarla(ayar: SimulasyonAyari) -> dict:
-    """Örnek: {"hiz_carpani": 20}, {"duraklat": true}, {"sifirla": true}"""
+    """Örnek: {"hiz_carpani": 20} (sunum modu), {"canli": true}, {"duraklat": true}, {"sifirla": true}"""
     sim = _sim()
-    if ayar.sifirla:
-        yeni = _cagir(_simulasyon_kur, ayar.tarih, sim)
+    canliya_don = ayar.canli is True and not sim.canli   # sunum saati ileride olabilir: şu andan yeniden kur
+    if ayar.canli is True and ayar.hiz_carpani is not None:
+        raise HTTPException(422, detail="Canlı modda hız seçilemez; hız seçmek sunum moduna geçirir.")
+    if ayar.canli is False and not ayar.sifirla:
+        sim.canli = False
+    if ayar.tarih is not None and (ayar.canli or (ayar.canli is None and sim.canli)):
+        raise HTTPException(422, detail="Canlı mod her zaman bugünü gösterir; tarih yalnızca sunum modunda seçilir.")
+    if ayar.sifirla or canliya_don:
+        yeni = _cagir(_simulasyon_kur, ayar.tarih, sim, ayar.canli)
         yeni.duraklatildi = sim.duraklatildi
         if sim.otomatik:
             yeni.otomatik_ayarla(True)
