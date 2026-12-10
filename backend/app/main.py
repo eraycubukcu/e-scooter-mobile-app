@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from . import ayarlar
 from . import hava as hava_modul
 from .hava import Senaryo
-from .modeller import Modeller, modelleri_egit
+from .modeller import gecmis_test, Modeller, modelleri_egit
 from .plan import bugun, plan_olustur, simdi, varsayimlar
 from .saha import Saha, SahaHatasi
 from .veri import Veri, istasyon_listesi, veri_yukle
@@ -34,6 +34,7 @@ class Durum:
     model_hatasi: str | None = None
     senaryo: Senaryo | None = None
     saha: Saha | None = None
+    basarim: dict | None = None  # geriye dönük test (modeller.gecmis_test)
 
 
 durum = Durum()
@@ -141,6 +142,10 @@ async def _modelleri_arka_planda_egit() -> None:
         log.exception("Model eğitimi başarısız")
         return
     try:
+        durum.basarim = await asyncio.to_thread(gecmis_test, durum.veri)
+    except Exception:
+        log.exception("Geriye dönük test başarısız")
+    try:
         durum.saha = await asyncio.to_thread(_canli_saha)
         log.info("Filo hazır: %s", durum.saha.durum_json()["saat"])
     except Exception:
@@ -184,6 +189,14 @@ def saglik() -> dict:
         "istasyon_sayisi": len(durum.veri.istasyonlar),
         "varsayimlar": varsayimlar(),
     }
+
+
+@app.get("/model/basarim")
+def model_basarim() -> dict:
+    """Bölge modelinin geriye dönük testi: son 90 gün eğitimden çıkarılıp tahmin edilir."""
+    if durum.basarim is None:
+        raise HTTPException(503, detail=durum.model_hatasi or "Geriye dönük test hesaplanıyor, birkaç saniye sonra tekrar deneyin.")
+    return durum.basarim
 
 
 @app.get("/bolgeler")
@@ -302,22 +315,26 @@ def saha_ayarla(ayar: SahaAyari) -> dict:
     saha = _saha()
     if ayar.canli is True and ayar.hiz_carpani is not None:
         raise HTTPException(422, detail="Canlı modda hız seçilemez; hız seçmek sunum moduna geçirir.")
-    hedef_canli = saha.canli if ayar.canli is None else ayar.canli
+    if ayar.canli is not None:
+        hedef_canli = ayar.canli
+    else:
+        hedef_canli = False if ayar.hiz_carpani is not None else saha.canli
     if ayar.tarih is not None and (hedef_canli or not ayar.sifirla):
         raise HTTPException(422, detail="Tarih yalnızca sunum modunda sıfırlarken seçilir: {\"sifirla\": true, \"tarih\": ...}")
 
+    if saha.canli and not hedef_canli:
+        _kaydet(saha)                                  # canlı filo diske; sunum ondan bağımsız akar
     yeni: Saha | None = None
     if ayar.sifirla:
         yeni = _cagir(_saha_kur, ayar.tarih, saha, hedef_canli)
         if hedef_canli:
             _kaydet(yeni)
-    elif ayar.canli is True and not saha.canli:      # sunumdan kayıtlı canlı filoya dön
+    elif hedef_canli and not saha.canli:              # sunumdan kayıtlı canlı filoya dön
         yeni = _canli_saha(saha)
-    elif ayar.canli is False or (ayar.hiz_carpani is not None and saha.canli):
-        _kaydet(saha)                                  # canlı filo diske; sunum bu kopyadan hızlı akar
+    elif not hedef_canli and saha.canli:
         saha.canli = False
     if yeni is not None:
-        yeni.duraklatildi = saha.duraklatildi
+        yeni.duraklatildi = saha.duraklatildi and not ayar.sifirla
         if saha.otomatik and not yeni.otomatik:
             yeni.otomatik_ayarla(True)
         durum.saha = saha = yeni

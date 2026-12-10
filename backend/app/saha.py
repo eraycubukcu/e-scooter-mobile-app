@@ -668,11 +668,24 @@ class Saha:
 
     # --- Genel arayüz (kilitli) ----------------------------------------------------------------------
     def ilerle(self, dakika: float) -> None:
+        """Sunum modu: saat hızlı akar ve gün sonunda (23:59) durur; günün sonuçları ekranda kalır."""
         with self.kilit:
             self._dakika_birikimi += dakika
             while self._dakika_birikimi >= 1:
+                if not self.canli and (self.saat + timedelta(minutes=1)).date() != self.saat.date():
+                    self._gun_sonu()
+                    return
                 self._dakika_birikimi -= 1
                 self._adim()
+
+    def _gun_sonu(self) -> None:
+        self.duraklatildi = True
+        self._dakika_birikimi = 0.0
+        plan = sum(d.tahmin for d in self.bolgeler.values())
+        tamam = sum(1 for g in self.gorevler.values() if g.durum == "tamamlandı")
+        self._olay("SİSTEM", "Sunum günü bitti",
+                   f"{sum(self.saatlik_kiralama)} kiralama (model ≈{round(plan)} bekliyordu) · "
+                   f"{self.bugun_karsilanamayan} talep karşılanamadı · {tamam} görev tamamlandı.")
 
     def canli_ilerle(self, simdi: datetime) -> None:
         """Canlı mod: saati gerçek saate yetiştirir (dakika dakika)."""
@@ -740,6 +753,13 @@ class Saha:
         sinir = s.yuva if tur == "BAKIM" else ayarlar.KAMYONET_KAPASITE
         if not 1 <= adet <= sinir:
             raise SahaHatasi(f"{tur} için adet 1–{sinir} arasında olmalı.", 422)
+        # Yapılacak iş yoksa görev açılmaz (otomatik mod zaten yalnızca ihtiyaç için açar)
+        if tur == "BAKIM" and not self._arizali(s):
+            raise SahaHatasi(f"{s.ad} istasyonunda arızalı bisiklet yok.", 409)
+        if tur == "TOPLAMA" and not s.bisikletler:
+            raise SahaHatasi(f"{s.ad} istasyonunda toplanacak bisiklet yok.", 409)
+        if tur == "TAKVİYE" and self._bos_yuva(s) <= 0:
+            raise SahaHatasi(f"{s.ad} istasyonunda boş yuva yok; önce toplama gerekli.", 409)
         calisan = None
         if calisan_id is not None:
             calisan = self._calisan(calisan_id)

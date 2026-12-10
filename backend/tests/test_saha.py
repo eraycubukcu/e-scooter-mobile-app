@@ -69,10 +69,17 @@ def test_gun_boyu_yolculuk_filoyu_korur(veri, plan):
     assert 0.4 * plan["sehir"]["toplam_tahmin"] < d["bugun"]["kiralama"] + d["bugun"]["karsilanamayan"] < 1.5 * plan["sehir"]["toplam_tahmin"]
 
 
+def test_sunum_gun_sonunda_durur(veri, plan):
+    s = Saha(veri, plan, baslangic=datetime.combine(GUN, datetime.min.time()).replace(hour=23, minute=50))
+    s.ilerle(30)
+    assert s.saat.strftime("%H:%M") == "23:59" and s.duraklatildi and s.tarih == GUN
+    assert s.olaylar[-1]["baslik"] == "Sunum günü bitti"
+
+
 def test_gece_yarisi_sayaclar_sifirlanir(veri, plan):
-    s = Saha(veri, plan, talep=False, baslangic=datetime.combine(GUN, datetime.min.time()).replace(hour=23, minute=50))
+    s = Saha(veri, plan, talep=False, canli=True, baslangic=datetime.combine(GUN, datetime.min.time()).replace(hour=23, minute=50))
     s.saatlik_kiralama[23] = 5
-    s.ilerle(15)
+    s.canli_ilerle(s.saat + timedelta(minutes=15))
     assert s.tarih == GUN + timedelta(days=1) and s.gun_degisti and sum(s.saatlik_kiralama) == 0
 
 
@@ -136,6 +143,10 @@ def test_gorev_dogrulama_ve_iptal(saha):
         saha.gorev_olustur(kod, "TAKVİYE", 1, calisan_id=2)  # Elif bakım ekibinde
     with pytest.raises(SahaHatasi):
         saha.gorev_olustur(kod, "TAKVİYE", ayarlar.KAMYONET_KAPASITE + 1)
+    saglam = next(i for i in saha.istasyonlar.values() if not saha._arizali(i))
+    with pytest.raises(SahaHatasi) as h:
+        saha.gorev_olustur(saglam.kod, "BAKIM", 1)  # arızalı bisiklet yok
+    assert h.value.kod == 409
     g = saha.gorev_olustur(kod, "TAKVİYE", 1)
     c = saha.calisanlar[g["calisan_id"]]
     assert saha.gorev_guncelle(g["id"], durum="iptal")["durum"] == "iptal" and c.durum == "müsait"
@@ -207,6 +218,7 @@ def istemci():
                 break
             time.sleep(0.5)
         c.post("/saha", json={"duraklat": True})
+        assert c.get("/model/basarim").json()["gun"] == 90
         durum.saha.talep = False
         yield c
     durum.senaryo = None
@@ -251,8 +263,8 @@ def test_sunum_modu_ve_canliya_donus(istemci):
     d = istemci.post("/saha", json={"hiz_carpani": 20}).json()
     assert d["canli"] is False and d["hiz_carpani"] == 20
     kayit_saati = json.loads(ayarlar.KAYIT_DOSYASI.read_text(encoding="utf-8"))["saat"][:16]
-    d = istemci.post("/saha", json={"sifirla": True}).json()
-    assert d["saat"].endswith("T06:00") and d["canli"] is False
+    d = istemci.post("/saha", json={"sifirla": True, "tarih": "2026-06-03"}).json()
+    assert d["saat"] == "2026-06-03T06:00" and d["canli"] is False
     durum.saha.ilerle(30)
     # Sunum modu canlı kaydı değiştirmez
     assert json.loads(ayarlar.KAYIT_DOSYASI.read_text(encoding="utf-8"))["saat"][:16] == kayit_saati

@@ -120,3 +120,34 @@ def modelleri_egit(veri: Veri) -> Modeller:
         bolge_kiralama_max={int(b): float(m) for b, m in gunluk.groupby("bolge")["kiralama"].max().items()},
         sicaklik_aralik=(float(saatlik["sicaklik"].min()), float(saatlik["sicaklik"].max())),
     )
+
+
+def gecmis_test(veri: Veri, gun: int = 90) -> dict:
+    """Geriye dönük test: bölge modeli son `gun` gün hariç veriyle eğitilir, o günler tahmin edilir.
+    Kıyas: eğitim dönemindeki aynı bölge × gün tipi ortalaması (basit plan). Hata günlük şehir
+    toplamında ölçülür (planın kullandığı büyüklük)."""
+    g = veri.bolge_gunluk
+    tarih = pd.to_datetime(g["tarih"])
+    kesim = tarih.max() - pd.Timedelta(days=gun)
+    egitim, test = g[tarih <= kesim], g[tarih > kesim].copy()
+    model = bolge_modeli().fit(egitim[BOLGE_OZELLIKLER], egitim["kiralama"])
+    test["tahmin"] = np.clip(model.predict(test[BOLGE_OZELLIKLER]), 0, None)
+    ortalama = egitim.groupby(["bolge", "is_gunu"])["kiralama"].mean()
+    test["ortalama"] = [float(ortalama.get((b, i), 0.0)) for b, i in zip(test["bolge"], test["is_gunu"])]
+    gunluk = test.groupby("tarih")[["kiralama", "tahmin", "ortalama"]].sum().sort_index()
+    hata = (gunluk["tahmin"] - gunluk["kiralama"]).abs()
+    naif = (gunluk["ortalama"] - gunluk["kiralama"]).abs()
+    return {
+        "gun": int(len(gunluk)),
+        "baslangic": pd.Timestamp(gunluk.index.min()).date().isoformat(),
+        "bitis": pd.Timestamp(gunluk.index.max()).date().isoformat(),
+        "ort_gercek": round(float(gunluk["kiralama"].mean()), 1),
+        "mae": round(float(hata.mean()), 1),
+        "ortalama_mae": round(float(naif.mean()), 1),
+        "iyilesme_yuzde": round(float(100 * (1 - hata.mean() / naif.mean())), 0) if naif.mean() else 0.0,
+        "wape_yuzde": round(float(100 * hata.sum() / gunluk["kiralama"].sum()), 1),
+        "gunluk": [
+            {"tarih": pd.Timestamp(t).date().isoformat(), "gercek": int(r.kiralama), "tahmin": round(float(r.tahmin), 1)}
+            for t, r in gunluk.tail(30).iterrows()
+        ],
+    }

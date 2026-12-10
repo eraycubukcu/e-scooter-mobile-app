@@ -27,7 +27,7 @@ export function olayGorunumu(o: Pick<Olay, 'tur'>): { ikon: IkonAdi; renk: strin
 }
 
 export function OlayBandi({ onAc }: { onAc: (o: Olay) => void }) {
-  const { anlikOlay, anlikOlayiKapat } = useBaglam();
+  const { anlikOlay, anlikEk, anlikOlayiKapat } = useBaglam();
   const { top } = useSafeAreaInsets();
 
   useEffect(() => {
@@ -58,6 +58,9 @@ export function OlayBandi({ onAc }: { onAc: (o: Olay) => void }) {
             <Metin boyut={12} renk={renk.metinIkincil}>{saatDk(anlikOlay.zaman)}</Metin>
           </View>
           <Metin boyut={13} renk={renk.metinUcuncul} numberOfLines={2}>{anlikOlay.mesaj}</Metin>
+          {anlikEk > 0 ? (
+            <Metin agirlik="yariKalin" boyut={12} renk={renk.ana}>+{anlikEk} olay daha · Görevler → Son olaylar</Metin>
+          ) : null}
         </View>
       </Pressable>
     </View>

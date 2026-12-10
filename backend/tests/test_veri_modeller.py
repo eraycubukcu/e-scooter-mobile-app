@@ -70,3 +70,11 @@ def test_saglik_bolgeler_istasyonlar(istemci):
     assert len(istasyonlar) == 118
     assert istasyonlar[0]["ad"].startswith("KON")
     assert all(i["bolge"] == 3 for i in istemci.get("/istasyonlar", params={"bolge": 3}).json())
+
+
+def test_gecmis_test_modeli_ortalamadan_iyi(veri):
+    from app.modeller import gecmis_test
+
+    b = gecmis_test(veri, gun=90)
+    assert b["gun"] == 90 and len(b["gunluk"]) == 30
+    assert 0 < b["mae"] < b["ortalama_mae"] and b["iyilesme_yuzde"] > 0

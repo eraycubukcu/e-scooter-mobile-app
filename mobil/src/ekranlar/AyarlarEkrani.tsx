@@ -20,7 +20,7 @@ const tarihTR = (iso: string) => iso.split('-').reverse().join('.');
 export function AyarlarEkrani() {
   const {
     apiAdresi, apiAdresiniKaydet, saglik, baglanti, sonHata, planGunu, planGunuDegistir, bildirimAcik, bildirimDegistir,
-    sim, simAyarla, bildirimIzni,
+    sim, simAyarla, bildirimIzni, planTarihi,
   } = useBaglam();
   const [simIsleniyor, setSimIsleniyor] = useState<string | null>(null);
 
@@ -35,25 +35,25 @@ export function AyarlarEkrani() {
     }
   };
 
+  // Sunum modu plan gününü (Plan ekranındaki gün; senaryo etkinse onunla) 06:00'dan hızlı oynatır
   const sabahaSar = () =>
     uyari(
       'Gün sabaha sarılsın mı?',
-      'Sunumdaki görevler silinir; çalışanlar ve bölgeler bugünün 06:00 başlangıç durumuna döner.',
+      `Sunumdaki görevler silinir; filo ${tarihKisa(planTarihi)} 06:00'dan yeniden başlar.`,
       [
         { text: 'Vazgeç', style: 'cancel' },
-        { text: 'Sabaha sar', style: 'destructive', onPress: () => simDegistir('sifirla', { sifirla: true }) },
+        { text: 'Sabaha sar', style: 'destructive', onPress: () => simDegistir('sifirla', { sifirla: true, tarih: planTarihi }) },
       ],
     );
 
-  // Sunum modu kapanınca saha şu anki saatten yeniden kurulur (sunum saati ileride olabilir)
   const sunumModu = (acik: boolean) => {
     if (acik) {
-      simDegistir('sunum', { hiz_carpani: 5 });
+      simDegistir('sunum', { hiz_carpani: 5, sifirla: true, tarih: planTarihi });
       return;
     }
     uyari(
       'Canlıya dönülsün mü?',
-      'Saha gerçek saate döner ve şu anki durumdan yeniden kurulur; sunumda açılan görevler silinir.',
+      'Gerçek saatteki filoya dönülür. Sunumda yapılanlar canlı filoyu etkilemez.',
       [
         { text: 'Vazgeç', style: 'cancel' },
         { text: 'Canlıya dön', onPress: () => simDegistir('sunum', { canli: true }) },
@@ -148,8 +148,8 @@ export function AyarlarEkrani() {
               <Metin agirlik="yariKalin" boyut={14}>Sunum modu</Metin>
               <Metin boyut={12} renk={renk.metinIkincil}>
                 {sunum
-                  ? 'Açık · saat hızlı akar; bir iş gününü birkaç dakikada göstermek için'
-                  : 'Kapalı · çalışanlar ve görevler gerçek saatle ilerliyor'}
+                  ? `Açık · ${tarihKisa(sim?.tarih ?? planTarihi)} hızlı oynatılıyor; gün sonunda durur. Canlı filo etkilenmez.`
+                  : `Kapalı · filo gerçek saatle ilerliyor. Açınca plan günü (${tarihKisa(planTarihi)}) 06:00'dan hızlı oynatılır.`}
               </Metin>
             </View>
             <Anahtar acik={sunum} onChange={sunumModu} etiket="Sunum modu" devreDisi={!sim || !!simIsleniyor} />

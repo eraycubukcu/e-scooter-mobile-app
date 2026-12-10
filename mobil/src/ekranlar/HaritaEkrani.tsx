@@ -19,7 +19,8 @@ import type { Bolge, BolgePlani, Calisan, Koordinat, SahaIstasyonu } from '../ti
 
 const KONYA = { latitude: 37.93, longitude: 32.49, latitudeDelta: 0.22, longitudeDelta: 0.22 };
 // Hava kartı üstte, butonlar sağda: bölgeler bunların altında kalmasın
-const KENAR = { top: 140, right: 72, bottom: 48, left: 32 };
+const KENAR = { top: 120, right: 72, bottom: 48, left: 32 };
+const YAKIN_DELTA = 0.05; // bu enlem aralığından yakında bölge rozetleri gizlenir
 
 const nokta = ([latitude, longitude]: [number, number]): LatLng => ({ latitude, longitude });
 
@@ -31,6 +32,8 @@ export function HaritaEkrani() {
   const harita = useRef<MapView>(null);
   const [haritaHazir, setHaritaHazir] = useState(false);
   const [istasyonKatmani, setIstasyonKatmani] = useState(true);
+  // Yakınlaşınca bölge rozetleri gizlenir: istasyonlar okunur ve dokunulabilir kalır
+  const [yakin, setYakin] = useState(false);
   const [seciliCalisanId, setSeciliCalisanId] = useState<number | null>(null);
   const [telefonId, setTelefonId] = useState<number | null>(null);
   const seciliCalisan = calisanlar.find((c) => c.id === seciliCalisanId) ?? null;
@@ -120,6 +123,7 @@ export function HaritaEkrani() {
           style={StyleSheet.absoluteFill}
           initialRegion={KONYA}
           onMapReady={() => setHaritaHazir(true)}
+          onRegionChangeComplete={(b) => setYakin(b.latitudeDelta < YAKIN_DELTA)}
           mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
           customMapStyle={Platform.OS === 'android' ? SOLUK_HARITA : undefined}
           showsPointsOfInterests={false}
@@ -129,7 +133,14 @@ export function HaritaEkrani() {
           pitchEnabled={false}
         >
           {bolgeler.map((b) => (
-            <BolgeKatmani key={b.bolge} bolge={b} plan={planBolge.get(b.bolge)} secili={!seciliCalisan && !canliIstasyon && secili?.bolge === b.bolge} onSec={bolgeSec} />
+            <BolgeKatmani
+              key={b.bolge}
+              bolge={b}
+              plan={planBolge.get(b.bolge)}
+              secili={!seciliCalisan && !canliIstasyon && secili?.bolge === b.bolge}
+              rozet={!yakin || !istasyonKatmani}
+              onSec={bolgeSec}
+            />
           ))}
           {sim ? <DepoIsaretcisi konum={sim.depo} /> : null}
           {calisanlar.map((c) =>
@@ -221,11 +232,13 @@ export function HaritaEkrani() {
   );
 }
 
-function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: BolgePlani | undefined; secili: boolean; onSec: (b: number) => void }) {
+function BolgeKatmani({
+  bolge, plan, secili, rozet, onSec,
+}: { bolge: Bolge; plan: BolgePlani | undefined; secili: boolean; rozet: boolean; onSec: (b: number) => void }) {
   const tip = tipRenkleri(bolge.kullanim_tipi, bolge.renk);
   const eksik = (plan?.eksik_arac ?? 0) > 0;
   const etiket = plan
-    ? eksik ? `B${bolge.bolge} · ${plan.eksik_arac} eksik` : `B${bolge.bolge} · ${plan.gerekli_arac} bisiklet`
+    ? eksik ? `B${bolge.bolge} · −${plan.eksik_arac}` : `B${bolge.bolge} · ${plan.gerekli_arac}`
     : `B${bolge.bolge}`;
 
   const izle = useYenidenCiz(`${etiket}|${eksik}|${secili}`);
@@ -242,14 +255,14 @@ function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: Bolg
         onPress={() => onSec(bolge.bolge)}
         zIndex={secili ? 2 : 1}
       />
-      {/* Rozet bölgenin kuzey ucunun üstünde durur: istasyon noktaları ve çalışanlarla üst üste binmesin */}
-      <Marker
-        coordinate={nokta(kuzeyUcu(bolge))}
-        anchor={{ x: 0.5, y: 1 }}
+      {/* Rozet bölge merkezinde, istasyonların üstünde; yakınlaşınca gizlenir */}
+      {rozet ? <Marker
+        coordinate={nokta(bolge.merkez as [number, number])}
+        anchor={{ x: 0.5, y: 0.5 }}
         onPress={() => onSec(bolge.bolge)}
         tracksViewChanges={izle}
-        zIndex={18}
-        accessibilityLabel={`Bölge ${bolge.bolge}, ${etiket}`}
+        zIndex={22}
+        accessibilityLabel={`Bölge ${bolge.bolge}, ${plan ? `${plan.gerekli_arac} bisiklet hedefi${eksik ? `, ${plan.eksik_arac} eksik` : ''}` : ''}`}
       >
         <View
           style={[
@@ -260,14 +273,9 @@ function BolgeKatmani({ bolge, plan, secili, onSec }: { bolge: Bolge; plan: Bolg
         >
           <Metin agirlik="kalin" boyut={12} renk={eksik ? eksikBolge.rozetYazi : renk.metin}>{etiket}</Metin>
         </View>
-      </Marker>
+      </Marker> : null}
     </>
   );
-}
-
-/** Poligonun en kuzeydeki köşesi (rozet konumu) */
-function kuzeyUcu(b: Bolge): Koordinat {
-  return b.poligon.reduce((en, p) => (p[0] > en[0] ? p : en), b.poligon[0] ?? (b.merkez as Koordinat));
 }
 
 /** İstasyon: doluluğa göre renkli nokta; seçiliyken kiralanabilir bisiklet sayısı */

@@ -8,6 +8,7 @@ import { useBaglam } from '../baglam';
 import { araliklar, saat, sayi, sayiKisa, tarihUzun } from '../bicim';
 import { BaglantiBandi, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKabi';
 import { Ikon } from '../bilesenler/Ikon';
+import { ModelBasarimKarti } from '../bilesenler/ModelBasarimKarti';
 import { SaatGrafigi } from '../bilesenler/SaatGrafigi';
 import { Bolum, BosDurum, Buton, KucukKutu, Metin, Yukleniyor } from '../bilesenler/Temel';
 import { UyariKarti } from '../bilesenler/UyariKarti';
@@ -196,6 +197,8 @@ export function PlanEkrani() {
                 );
               })}
             </Bolum>
+
+            <ModelBasarimKarti />
           </>
         )}
       </EkranGovdesi>

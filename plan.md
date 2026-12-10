@@ -1,13 +1,14 @@
-# Konya Mikromobilite Operasyon Uygulaması: Plan
+# Konya Bisiklet Filosu Operasyon Uygulaması: Plan
 
-Konya kiralık bisiklet verisiyle geliştirilen talep tahmin modellerini, e-scooter operasyonu için bir **mobil takip ve görevlendirme uygulamasına** dönüştürme planı.
+Konya kiralık bisiklet verisiyle geliştirilen talep tahmin modellerini, Konya bisiklet filosu için bir **mobil takip ve görevlendirme uygulamasına** dönüştürme planı. Uygulama yarının gerçek hava tahminiyle plan yapar; filo gerçek saatle akar.
 
 Uygulamada şunlar olacak:
 
-- Konya haritası üzerinde bölgeler, tahmini talep ve gereken araç sayısı
-- Hava durumu
-- Sahte (simüle edilmiş) çalışanlar
-- Çalışanlara "şu bölgeye x araç takviyesi" gibi görevler gönderme ve bildirim
+- Konya haritası üzerinde 118 istasyon, 5 bölge, tahmini talep ve gereken bisiklet sayısı
+- Gerçek hava tahmini (Open-Meteo)
+- Numaralı 240 bisiklet, yuvalar, yolculuklar ve arızalar; durum dosyaya kaydedilir
+- Saha çalışanları (veri olmadığı için uygulamanın ürettiği)
+- Çalışanlara "şu istasyona x bisiklet takviyesi" gibi görevler gönderme ve bildirim
 - Görevleri kendisi üretip atayan **otomatik mod**
 
 > **Analiz deposu:** Veri hazırlığı, modeller ve karar kuralları ayrı depodaki `01–05` notebook'larında. Bu depo, o çalışmanın çıktılarını kullanan uygulama tarafıdır.
@@ -20,7 +21,7 @@ Uygulamada şunlar olacak:
 ┌──────────────────────────── BACKEND (Python, FastAPI) ────────────────────────────┐
 │  Açılışta: parquet/csv dosyalarını oku → 3 modeli eğit (≈10 sn)                     │
 │  Plan motoru   : hava tahmini → bölge planı + uyarılar   (notebook 5'in mantığı)     │
-│  Simülasyon    : sahte çalışanlar, görevler, hareket, otomatik atama (bellekte)       │
+│  Saha (filo)   : istasyonlar, bisikletler, çalışanlar, görevler, otomatik atama       │
 │  Olay akışı    : "görev atandı / tamamlandı / yeni uyarı" olayları                    │
 └───────────────────────────────┬───────────────────────────────────────────────────┘
                                 │ REST (JSON), uygulama birkaç saniyede bir sorar
@@ -36,8 +37,8 @@ Uygulamada şunlar olacak:
 |---|---|---|
 | Mobil | React Native / Expo | React bilgisi kullanılabilir; Expo Go ile telefonda anında açılır; iOS ve Android tek kod |
 | Backend | Python / FastAPI | Modeller ve plan mantığı zaten Python'da; otomatik API belgesi (`/docs`) |
-| Bildirim | Uygulama içi simülasyon + yerel bildirim | Sahte çalışanlar uygulama içinde; gerçek push altyapısı gerekmiyor |
-| Veritabanı | Yok (bellekte durum) | Demo için yeterli; ileride SQLite eklenebilir |
+| Bildirim | Olay akışı + yerel bildirim | Çalışanlar uygulama içinde; gerçek push altyapısı gerekmiyor |
+| Veritabanı | Yok; filo durumu JSON dosyasına kaydedilir (`backend/durum/saha.json`) | Sunucu yeniden açılınca filo kaldığı yerden sürer |
 
 **Neden modeller açılışta yeniden eğitilsin?** Colab'da kaydedilen `.joblib` dosyaları, bilgisayardaki scikit-learn sürümü farklıysa açılmayabilir. Parquet dosyalarından yeniden eğitmek yaklaşık 10 saniye sürer ve sürüm sorununu tamamen ortadan kaldırır.
 
@@ -59,7 +60,7 @@ konya-mikromobilite-app/
 │   │   ├── hava.py             # Open-Meteo + yedek senaryo
 │   │   ├── plan.py             # bölge planı + uyarılar (notebook 5, bölüm 5)
 │   │   ├── simulasyon.py       # çalışanlar, görevler, hareket, otomatik mod
-│   │   └── ayarlar.py          # varsayımlar (araç/yolculuk, batarya …)
+│   │   └── ayarlar.py          # varsayımlar (filo, yuva, çalışan, görev süreleri …)
 │   ├── veri/                   # analiz çıktıları buraya kopyalanır (.gitignore'da)
 │   ├── tests/
 │   │   ├── test_plan.py
@@ -112,8 +113,8 @@ konya-mikromobilite-app/
 | `modeller.py` | Polinomal regresyon (şehir, derece 8), Random Forest (bölge), lojistik regresyon (yoğun saat, `class_weight="balanced"`) | Notebook 5, bölüm 2 |
 | `hava.py` | Open-Meteo'dan 24 saatlik tahmin. Ulaşılamazsa `senaryodan_saatlik` | Notebook 5, bölüm 4 |
 | `plan.py` | `plan_olustur(tarih, hava)` → bölge planı, saatlik tahmin, uyarılar | Notebook 5, bölüm 5 |
-| `simulasyon.py` | Çalışan ve görev durumları, zaman adımı, otomatik atama, olay kaydı | Yeni |
-| `ayarlar.py` | Varsayımlar: `ARAC_BASINA_GUNLUK_YOLCULUK = 5`, `GUVENLIK_PAYI = 1.2`, `BATARYA_MENZIL_KM = 40`, `SARJ_ESIGI = 20`, `SABAH_BATARYA = 95`, `HAZIRLIK_SURESI_SAAT = 2` | Notebook 5, bölüm 1 |
+| `saha.py` | İstasyon ve bisiklet durumu, talep, çalışanlar, görevler, otomatik atama, olay kaydı, kayıt/yükleme | Yeni |
+| `ayarlar.py` | Varsayımlar: `ARAC_BASINA_GUNLUK_YOLCULUK = 5`, `GUVENLIK_PAYI = 1.2`, `HAZIRLIK_SURESI_SAAT = 2`, `FILO_BISIKLET = 240`, `KAMYONET_KAPASITE = 10`, `ARIZA_OLASILIGI = 0.02` | Notebook 5, bölüm 1 |
 
 **İpucu:** Notebook 5'teki fonksiyonlar (`zaman_ozellik`, `saatlik_ozellik`, `okul_donemi`, `araliklar`, `senaryodan_saatlik`) neredeyse olduğu gibi taşınabilir. Global değişkenleri fonksiyon parametresi yapmak yeterli.
 
@@ -131,11 +132,14 @@ konya-mikromobilite-app/
 | GET | `/calisanlar` | Sahte çalışanlar ve anlık durumları |
 | GET | `/calisanlar/{id}/bildirimler` | Bir çalışana gelen bildirimler ("çalışan gözünden" ekranı) |
 | GET | `/gorevler?durum=` | Görev listesi |
-| POST | `/gorevler` | Manuel görev oluştur: `{bolge, tur, adet, calisan_id?}` |
+| POST | `/gorevler` | Manuel görev oluştur: `{istasyon, tur, adet, calisan_id?}` |
+| GET | `/gorevler/oneri?istasyon=&tur=` | En yakın uygun çalışan ve önerilen adet |
 | PATCH | `/gorevler/{id}` | Durum değiştir / iptal |
 | POST | `/otomatik` | `{acik: true/false}`: otomatik mod |
-| GET | `/simulasyon` | Simülasyon saati, hız, otomatik mod durumu |
-| POST | `/simulasyon` | `{hiz_carpani?, duraklat?, sifirla?}`: demo kontrolü |
+| GET | `/saha` | Saha saati, filo özeti, bugünkü kiralamalar, istasyon ve bölge durumları |
+| POST | `/saha` | `{canli?, hiz_carpani?, duraklat?, sifirla?, tarih?}`: canlı / sunum modu |
+| GET | `/saha/istasyonlar/{kod}` | İstasyondaki bisikletler, hedef, bugünkü ve beklenen kiralama |
+| GET | `/model/basarim` | Son 90 günde geriye dönük test: model ve ortalama hatası |
 | GET | `/olaylar?sonra=<id>` | Verilen id'den sonraki olaylar (uygulama bunları bildirime çevirir) |
 
 **`/plan` örnek yanıtı**
@@ -161,8 +165,6 @@ konya-mikromobilite-app/
     "eksik_arac": 2,
     "tepe_saat": 17,
     "hazir_olma_saati": 15,
-    "gun_sonu_ort_batarya": 80.9,
-    "gun_ici_sarj_degisimi": 0,
     "beklenen_net_akis": -1
   }],
   "uyarilar": [{
@@ -172,64 +174,44 @@ konya-mikromobilite-app/
 }
 ```
 
-`mevcut_arac` ve `eksik_arac` notebook 5'te yoktu; bunlar simülasyondan gelir (bkz. 3.3).
+`mevcut_arac` ve `eksik_arac` notebook 5'te yoktu; bunlar bugünün planında sahadaki filodan gelir (bkz. 3.3).
 
-### 3.3 Simülasyon modeli (bellekte, veritabanı gerekmez)
+### 3.3 Saha modeli (`saha.py`)
 
-**Çalışan**
+**Filo**
+- 118 gerçek istasyon. Yuva sayısı istasyonun günlük kiralamasından türetilir (3–15); veride yuva sayısı yok.
+- 240 numaralı bisiklet (KNY-001 …): istasyonda, yolculukta, kamyonette, depoda ya da arızalı.
+- Talep: bölge tahmini × saat payı × istasyon payı (Poisson). Bisiklet yoksa kullanıcı 400 m içindeki istasyona yürür; orada da yoksa talep "karşılanamadı" sayılır.
+- Yolculuk süresi lognormal; varış istasyonu verideki dönüş oranına ve mesafeye göre seçilir. Yolculukların %2'sinde bisiklet arızalanır.
 
-```
-id, ad, rol ("dağıtım" | "şarj"),
-konum [lat, lon], durum ("müsait" | "yolda" | "görevde" | "mola"),
-kapasite (dağıtım kamyoneti: 10 araç / şarj ekibi: 15 batarya),
-aktif_gorev_id, bildirimler[]
-```
-
-- Açılışta 6–8 çalışan oluşturulur: Türkçe isimler, bölge merkezlerine yakın rastgele konumlar.
-- Bir **depo** noktası tanımlanır (ör. şehir merkezine yakın). Toplanan araçlar buraya döner, takviye araçları buradan çıkar.
+**Çalışan:** 4 dağıtım (kamyonet, 10 bisiklet) ve 3 bakım teknisyeni. Durum: müsait, yolda, görevde, mola.
 
 **Görev**
 
 ```
-id, tur ("TAKVİYE" | "TOPLAMA" | "ŞARJ"), bolge, adet, calisan_id,
+id, tur ("TAKVİYE" | "TOPLAMA" | "BAKIM"), istasyon, adet, calisan_id,
 durum ("bekliyor" → "atandı" → "yolda" → "uygulanıyor" → "tamamlandı" | "iptal"),
-olusturma, son_saat (= bölgenin hazir_olma_saati), kaynak ("manuel" | "otomatik"),
-ilgili_uyari_id
+olusturma, son_saat (= bölgenin hazir_olma_saati), kaynak ("manuel" | "otomatik")
 ```
 
-**Bölge durumu**
+Yapılacak iş yoksa görev açılmaz (arızalı bisiklet yoksa bakım, boş yuva yoksa takviye).
 
-- Her bölgede `mevcut_arac` ve `ort_batarya` tutulur.
-- Gün başında bölgelere plana göre yaklaşık değerler verilir. Bazı bölgeler kasıtlı olarak eksik başlatılır ki görev ihtiyacı doğsun.
-- Her zaman adımında:
-  - Bölgenin saat profiline göre "kiralama" olur. Mevcut araç ve batarya düşer; `net_akis_orani`na göre bazı araçlar başka bölgelere geçer.
-  - Tamamlanan görevler araç sayısını veya bataryayı günceller.
+**Zaman**
+- **Canlı mod (varsayılan):** saha gerçek saatle akar. Durum 30 saniyede bir ve kapanışta dosyaya yazılır; açılışta aradaki süre modelin talebiyle işletilerek gerçek saate yetişilir (en fazla 24 saat).
+- **Sunum modu (Ayarlar):** plan günü 06:00'dan hızlı oynatılır (1 sn = 1, 5 ya da 20 dk) ve gün sonunda durur. Canlı filoyu değiştirmez.
+- Çalışan hedefe 25 km/sa hızla düz çizgide ilerler.
 
-**Zaman adımı**
-
-- `asyncio` arka plan döngüsü (FastAPI `lifespan` içinde başlatılır).
-- 1 gerçek saniye = `hiz_carpani` simülasyon dakikası (varsayılan 1 sn = 1 dk; demo için 5× veya 20×).
-- Çalışan hedefe 25 km/sa hızla düz çizgide ilerler. Haversine mesafesi ve adım süresinden yeni konum hesaplanır.
-- Hedefe varınca görev `uygulanıyor` olur, birkaç simülasyon dakikası sonra `tamamlandı`.
-
-**Otomatik mod mantığı** (her 5 simülasyon dakikasında)
-
-1. Plan ile bölge durumu karşılaştırılır:
-   - `eksik_arac > 0` → **TAKVİYE**
-   - Birikim (mevcut − gerekli) > eşik → **TOPLAMA**
-   - `ort_batarya < SARJ_ESIGI + 10` → **ŞARJ**
-2. Aynı bölge ve tür için açık görev varsa yenisi üretilmez (tekrar engeli).
+**Otomatik mod** (her 5 dakikada)
+1. İstasyonlar planla karşılaştırılır: hedefin altındaysa **TAKVİYE**, doluysa **TOPLAMA**, arızalı bisiklet varsa **BAKIM**.
+2. Aynı istasyon ve tür için açık görev varsa yenisi üretilmez.
 3. Öncelik: son saati en yakın, eksiği en büyük olan önce.
-4. Atama: rolü uyan, `müsait` çalışanlar arasından **en yakın** olan. Müsait çalışan yoksa görev `bekliyor` kalır.
-5. Her adım bir olay olarak kaydedilir.
-
-**Manuel mod:** Görevleri yönetici oluşturur. Çalışan seçilmezse sistem en yakın müsait çalışanı önerir.
+4. Atama: rolü uyan müsait çalışanlar arasından en yakını. Yoksa görev `bekliyor` kalır.
 
 **Olay**
 
 ```
-{ id (artan sayı), zaman, tur ("GÖREV_ATANDI" | "GÖREV_TAMAMLANDI" | "UYARI" | "ÇALIŞAN_MÜSAİT"),
-  baslik, mesaj, calisan_id?, gorev_id?, bolge? }
+{ id (artan sayı), zaman, tur ("SİSTEM" | "UYARI" | "GÖREV_ATANDI" | "GÖREV_TAMAMLANDI" | "GÖREV_İPTAL" | "ÇALIŞAN_MÜSAİT"),
+  baslik, mesaj, calisan_id?, gorev_id?, bolge?, istasyon? }
 ```
 
 Uygulama `/olaylar?sonra=<son_görülen_id>` ile sorar. Böylece hiçbir olay kaçmaz ve WebSocket gerekmez.
@@ -274,21 +256,26 @@ Expo paketlerini sürüm uyumu için `npx expo install <paket>` ile kur.
 - Konya merkezli `MapView` (başlangıç ≈ 37.90, 32.49, yakınlaştırma şehir ölçeğinde).
 - **Üstte hava kartı:** Anlık sıcaklık, simge, günlük min/maks, yağış, plan tarihi.
 - **Bölge poligonları:** Kullanım tipine göre renkli (şehir içi yeşil, gezinti mavi, kampüs turuncu). Eksik araç varsa kırmızı kenarlık.
-- **Bölge merkezinde rozet:** "3/5 araç".
+- **İstasyon noktaları:** boş kırmızı, az turuncu, dengede yeşil, dolu mavi.
+- **Bölge merkezinde rozet:** hedef bisiklet sayısı, eksikse "B1 · −2". Yakınlaşınca gizlenir.
 - **Çalışan işaretçileri:** Rolüne göre simge, durumuna göre renk. Yolda olanlar hedefe ince bir çizgiyle bağlı.
-- **Bölgeye dokununca** alttan `BolgePaneli` açılır: tahmin, gerekli/mevcut araç, tepe saat, batarya, net akış, **"Görev oluştur"** butonu.
+- **Bölgeye dokununca** `BolgePaneli`: tahmin, bugünkü kiralama, hedef, hazır olma saati, **"Görev oluştur"**.
+- **İstasyona dokununca** `IstasyonPaneli`: yuvadaki bisikletler (numaralarıyla), hedef, bugünkü ve beklenen kiralama, kaçan talep.
 
 **2. Plan ve uyarılar**
 - Şehir saatlik tahmin grafiği; yoğun saatler kırmızı.
-- Uyarı kartları, türüne göre renkli (YOĞUN, HAVA, ŞARJ, DAĞITIM). Karta dokununca "Görev oluştur".
+- Uyarı kartları, türüne göre renkli (YOĞUN, HAVA, DAĞITIM). Karta dokununca "Görev oluştur".
 - Bölge tablosu.
+- Bugün seçiliyse saatlik grafikte gerçekleşen kiralamalar.
+- **Model geçmişte ne kadar isabetli?** kartı: son 90 günün geriye dönük testi.
 - **Senaryo butonu:** "Yarın 24 °C ve güneşli olsaydı?" ya da "Yarın yağmur yağsaydı?" Sunumda canlı demo için.
 
 **3. Görevler**
 - Sekmeler: Aktif / Bekleyen / Tamamlanan.
-- Görev kartı: tür, bölge, adet, çalışan, son saat, ilerleme çubuğu.
+- Filo özeti (istasyonda, yolculukta, arızalı, yedek).
+- Görev kartı: tür, istasyon, adet, çalışan, son saat, ilerleme çubuğu.
 - **Otomatik mod anahtarı** en üstte. Açıkken "Sistem görevleri otomatik oluşturuyor" bandı görünür.
-- **Yeni görev formu:** Bölge, tür, adet, çalışan. Çalışan seçilmezse en yakın müsait çalışan önerilir.
+- **Yeni görev formu:** İstasyon (ihtiyacı olanlar önerilir), tür, adet, çalışan. Çalışan seçilmezse en yakın müsait çalışan önerilir.
 
 **4. Çalışanlar**
 - Liste: ad, rol, durum, aktif görev, hedefe kalan mesafe.
@@ -296,9 +283,9 @@ Expo paketlerini sürüm uyumu için `npx expo install <paket>` ile kur.
 
 **5. Ayarlar**
 - **API adresi** (ör. `http://192.168.1.34:8000`) ve "Bağlantıyı test et" butonu.
-- Simülasyon hızı (1×, 5×, 20×), duraklat ve sıfırla.
+- **Sunum modu:** plan gününü hızlı oynatma (1×, 5×, 20×), duraklat, sabaha sar.
 - Plan tarihi (bugün / yarın).
-- Varsayımlar (salt okunur): araç başına yolculuk, menzil, şarj eşiği.
+- Varsayımlar (salt okunur): filo, yuva aralığı, kamyonet kapasitesi, arıza olasılığı.
 
 ### 4.3 Veri akışı ve bildirimler
 
@@ -348,7 +335,7 @@ Her aşamadan sonra commit atılır; örnek mesaj: `Aşama 2: plan motoru ve /pl
 
 **Backend (`pytest`)**
 - **Plan motoru:** Notebook 5'in ürettiği `plan_YYYYMMDD.json` ile aynı tarih ve hava için aynı sonuç.
-- **Simülasyon:** Görev oluştur, zamanı ileri sar; görev tamamlanmış ve bölgedeki araç sayısı artmış olmalı.
+- **Saha:** Görev oluştur, zamanı ileri sar; görev tamamlanmış ve istasyondaki bisiklet sayısı artmış olmalı. Kaydedilen filo aynı şekilde geri yüklenmeli.
 - **Otomatik mod:** Aynı bölge ve tür için ikinci görev üretilmemeli.
 - **Uç durumlar:**
   - Open-Meteo'ya ulaşılamaması (yedek senaryo devreye girmeli)
@@ -365,25 +352,28 @@ Her aşamadan sonra commit atılır; örnek mesaj: `Aşama 2: plan motoru ve /pl
 
 ## 7. Sunum akışı (5–7 dk demo)
 
-1. **Harita:** Yarının hava tahmini ve bölge planı. "Model yarın 29 kiralama bekliyor, 11 araç öneriyor."
-2. **Senaryo:** "Yarın 24 °C ve güneşli olsaydı?" Bölgeler büyür, yoğun saat uyarıları çıkar.
-3. **Manuel görev:** Kampüs bölgesine 3 araç takviyesi. Telefonda bildirim düşer, çalışan haritada hareket eder.
-4. **Çalışan gözünden:** Çalışanın aldığı bildirim.
-5. **Otomatik mod:** Sistem görevleri kendisi üretiyor ve atıyor.
-6. **Kapanış:** Analiz deposundaki geriye dönük test sonucu: "Aynı araç sayısıyla karşılanan talep %81'den %90'a çıktı, atıl kapasite %36'dan %28'e indi."
+1. **Harita:** Yarının gerçek hava tahmini ve bölge planı. "Model yarın şu kadar kiralama bekliyor, bölgelere şu kadar bisiklet öneriyor." İstasyon renkleri filonun şu anki durumunu gösterir.
+2. **Senaryo:** Plan ekranında "24 °C güneşli". Tahmin ve hedefler büyür, yoğun saat ve dağıtım uyarıları çıkar.
+3. **Manuel görev:** Uyarıdaki "Görev oluştur" ile bölgenin en çok ihtiyacı olan istasyona takviye. Bildirim düşer, çalışan haritada yola çıkar.
+4. **Çalışan gözünden:** Çalışanlar ekranında çalışana dokun; telefonuna giden bildirimler.
+5. **Otomatik mod:** Ayarlar → Sunum modu (plan günü 06:00'dan hızlı akar), Görevler → Otomatik mod. Sistem gün boyu görev açıp kapatır; gün sonunda "Sunum günü bitti" özeti çıkar.
+6. **Kapanış:** Plan ekranının altındaki "Model geçmişte ne kadar isabetli?" kartı: modelin görmediği son 90 günde günlük talebi ortalamadan belirgin şekilde daha isabetli bildiği.
+
+Sunumdan sonra Ayarlar'dan sunum modu kapatılır; canlı filo kaldığı yerden devam eder.
 
 ---
 
 ## 8. Varsayımlar ve sınırlılıklar
 
-- Talep modelleri **bisiklet verisiyle** eğitildi; scooter talebi için vekil olarak kullanılıyor.
-- Batarya, araç başına günlük yolculuk ve şarj eşiği **varsayımdır** (`ayarlar.py`).
-- Çalışanlar, konumları ve hareketleri **simülasyondur**; gerçek GPS veya push altyapısı yok.
+- Talep modelleri Konya bisiklet verisiyle eğitildi; uygulama da bisiklet filosu olarak kuruldu.
+- Yuva sayıları, 240 bisikletlik filo, arıza olasılığı ve görev süreleri **varsayımdır** (`ayarlar.py`); veride yok.
+- Çalışanlar, konumları ve hareketleri uygulamanın ürettiği veridir; gerçek GPS veya push altyapısı yok.
+- Bisikletlerin konumları gerçek değil; modelin talebine göre işletilen filo durumudur.
 - Sonuçlar yalnızca Konya için geçerli.
 
 ## 9. Sonraki adımlar (isteğe bağlı)
 
-- SQLite ile görev geçmişinin kalıcı tutulması
+- Bisiklet geçmişi ve günlük tahmin–gerçekleşen raporu
 - Gerçek push bildirimi (Expo Push) ile ikinci bir "çalışan" telefonuna bildirim
 - Yönetici / çalışan girişi (iki ayrı rol)
 - Backend'in bulutta (Render / Railway) yayınlanması

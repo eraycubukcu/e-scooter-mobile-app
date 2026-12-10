@@ -1,7 +1,7 @@
 // Tüm backend çağrıları. Hatalar kullanıcıya gösterilebilir Türkçe mesajlarla ApiHatasi olarak fırlatılır.
 
 import type {
-  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, IstasyonDetayi, Plan, Saglik, Senaryo, SahaDurumu,
+  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, IstasyonDetayi, ModelBasarimi, Plan, Saglik, Senaryo, SahaDurumu,
 } from './tipler';
 
 const ZAMAN_ASIMI_MS = 6000;
@@ -93,6 +93,7 @@ const tarihParam = (tarih?: string) => (tarih ? `?tarih=${encodeURIComponent(tar
 export const api = {
   saglik: (adres: string) => istek<Saglik>(adres, '/saglik'),
   bolgeler: (adres: string) => istek<Bolge[]>(adres, '/bolgeler'),
+  basarim: (adres: string) => istek<ModelBasarimi>(adres, '/model/basarim'),
   istasyonlar: (adres: string, bolge?: number) =>
     istek<Istasyon[]>(adres, `/istasyonlar${bolge !== undefined ? `?bolge=${bolge}` : ''}`),
   hava: (adres: string, tarih?: string) => istek<Hava>(adres, `/hava${tarihParam(tarih)}`),

@@ -24,7 +24,7 @@ config.server = {
     );
     ileri.on('error', () => {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ detail: `Backend'e ulaşılamadı (${BACKEND.host}:${BACKEND.port}). Sunucu çalışıyor mu?` }));
+      res.end(JSON.stringify({ detail: `Sunucu kapalı görünüyor. Bilgisayarda backend'i başlatın (${BACKEND.host}:${BACKEND.port}); açılınca uygulama kendiliğinden bağlanır.` }));
     });
     req.pipe(ileri);
   },

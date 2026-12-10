@@ -264,3 +264,16 @@ export type GorevIstegi = {
 
 /** Görev formunu açarken önceden doldurulacak alanlar (bölge verilirse en ihtiyaçlı istasyonu seçilir) */
 export type GorevFormuBaslangici = { istasyon?: string; bolge?: number; tur?: GorevTuru; adet?: number };
+
+/** Geriye dönük test (backend/app/modeller.py: gecmis_test) */
+export type ModelBasarimi = {
+  gun: number;
+  baslangic: string;
+  bitis: string;
+  ort_gercek: number;
+  mae: number;
+  ortalama_mae: number;
+  iyilesme_yuzde: number;
+  wape_yuzde: number;
+  gunluk: { tarih: string; gercek: number; tahmin: number }[];
+};

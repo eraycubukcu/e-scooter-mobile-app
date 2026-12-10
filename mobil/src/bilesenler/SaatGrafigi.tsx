@@ -7,8 +7,19 @@ import { Metin } from './Temel';
 /** 24 saatlik çubuk grafik; yoğun saatler kırmızı. `gerceklesen` verilirse (bugün) sahadaki
  * gerçekleşen kiralamalar tahmin çubuğunun önünde koyu ince çubuk olarak çizilir. */
 export function SaatGrafigi({
-  degerler, yogunSaatler, gerceklesen, simdikiSaat, yukseklik = 96,
-}: { degerler: number[]; yogunSaatler: number[]; gerceklesen?: number[]; simdikiSaat?: number; yukseklik?: number }) {
+  degerler, yogunSaatler, gerceklesen, simdikiSaat, yukseklik = 96, eksen = ['00', '06', '12', '18', '23'], lejant = true, etiket,
+}: {
+  degerler: number[];
+  yogunSaatler: number[];
+  gerceklesen?: number[];
+  simdikiSaat?: number;
+  yukseklik?: number;
+  /** Eksen yazıları (varsayılan: saatler) */
+  eksen?: string[];
+  /** false: yalnızca "Tahmin / Gerçekleşen" lejantı */
+  lejant?: boolean;
+  etiket?: string;
+}) {
   const enBuyuk = Math.max(...degerler, ...(gerceklesen ?? []), 0.0001);
   const yogun = new Set(yogunSaatler);
   const tepe = degerler.indexOf(Math.max(...degerler));
@@ -17,7 +28,7 @@ export function SaatGrafigi({
       <View
         style={[s.cubuklar, { height: yukseklik }]}
         accessible
-        accessibilityLabel={`Saatlik tahmin; en yoğun saat ${iki(tepe)}:00, ${sayi(degerler[tepe] ?? 0)} kiralama`}
+        accessibilityLabel={etiket ?? `Saatlik tahmin; en yoğun saat ${iki(tepe)}:00, ${sayi(degerler[tepe] ?? 0)} kiralama`}
       >
         {degerler.map((d, h) => (
           <View key={h} style={s.sutun}>
@@ -35,11 +46,11 @@ export function SaatGrafigi({
         ))}
       </View>
       <View style={s.eksen}>
-        {['00', '06', '12', '18', '23'].map((e) => <Metin key={e} boyut={10} renk={renk.metinIkincil}>{e}</Metin>)}
+        {eksen.map((e) => <Metin key={e} boyut={10} renk={renk.metinIkincil}>{e}</Metin>)}
       </View>
       <View style={s.lejant}>
-        <Lejant renk={grafik.normal} metin="Normal" />
-        <Lejant renk={grafik.yogun} metin="Yoğun (eşik > 7)" />
+        <Lejant renk={grafik.normal} metin={lejant ? 'Normal' : 'Tahmin'} />
+        {lejant ? <Lejant renk={grafik.yogun} metin="Yoğun (eşik > 7)" /> : null}
         {gerceklesen ? <Lejant renk={renk.metin} metin="Gerçekleşen" /> : null}
       </View>
     </View>

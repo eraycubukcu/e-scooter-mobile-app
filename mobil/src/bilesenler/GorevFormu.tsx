@@ -54,7 +54,7 @@ export function GorevFormu() {
 }
 
 function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: () => void }) {
-  const { sim, calisanlar, gorevOlustur, baglanti } = useBaglam();
+  const { sim, calisanlar, gorevler, gorevOlustur, baglanti } = useBaglam();
   const { bottom } = useSafeAreaInsets();
   const istasyonlar = useMemo(() => sim?.istasyonlar ?? [], [sim]);
   const bul = (kod: string | undefined) => istasyonlar.find((i) => i.kod === kod);
@@ -68,7 +68,11 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
     [istasyonlar, baslangic.bolge],
   );
 
-  const [kod, setKod] = useState<string | undefined>(() => baslangic.istasyon ?? ihtiyacli[0]?.kod ?? istasyonlar[0]?.kod);
+  // Bölge verildiyse (plan uyarısı): o bölgede hedefe en uzak, yoksa en işlek istasyon
+  const bolgedeEnIyi = baslangic.bolge == null ? undefined : istasyonlar
+    .filter((i) => i.bolge === baslangic.bolge)
+    .sort((a, b) => ihtiyac(b) - ihtiyac(a) || b.beklenen_kiralama - a.beklenen_kiralama)[0]?.kod;
+  const [kod, setKod] = useState<string | undefined>(() => baslangic.istasyon ?? bolgedeEnIyi ?? ihtiyacli[0]?.kod ?? istasyonlar[0]?.kod);
   const ist = bul(kod);
   const [tur, setTur] = useState<GorevTuru>(() => baslangic.tur ?? oneriTur(ist));
   const [adet, setAdet] = useState(() => baslangic.adet ?? oneriAdet(baslangic.tur ?? oneriTur(ist), ist).adet);
@@ -130,6 +134,13 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
       bolgePlani ? `hazır ${saat(bolgePlani.hazir_olma_saati)}` : null,
     ].filter(Boolean).join(' · ')
     : '';
+
+  const acikAyni = gorevler.find((g) => g.istasyon === kod && g.tur === tur && !['tamamlandı', 'iptal'].includes(g.durum));
+  const isYok = !ist ? null
+    : tur === 'BAKIM' && !ist.arizali ? 'Bu istasyonda arızalı bisiklet yok.'
+      : tur === 'TOPLAMA' && !(ist.bisiklet + ist.arizali) ? 'Bu istasyonda toplanacak bisiklet yok.'
+        : tur === 'TAKVİYE' && ist.yuva - ist.bisiklet - ist.arizali <= 0 ? 'Boş yuva yok; önce toplama gerekli.'
+          : null;
 
   const depoNotu = seciliC && tur === 'TAKVİYE' && seciliC.yuk < adet
     ? `Kamyonette ${seciliC.yuk} bisiklet var; önce depodan yüklenecek.`
@@ -268,6 +279,13 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             })}
 
             {depoNotu ? <Metin boyut={12} renk={renk.metinIkincil}>{depoNotu}</Metin> : null}
+            {isYok || acikAyni ? (
+              <View style={[s.not, s.notUyari]}>
+                <Metin boyut={13} renk={renk.uyariYazi}>
+                  {isYok ?? `Bu istasyonda açık bir ${gorevRenkleri[tur].ad.toLocaleLowerCase('tr')} görevi var (${acikAyni?.calisan_ad ?? 'atanmayı bekliyor'}).`}
+                </Metin>
+              </View>
+            ) : null}
             {hata ? (
               <View style={[s.not, s.notHata]} accessibilityRole="alert">
                 <Metin boyut={13} renk={renk.hataYazi}>{hata}</Metin>
@@ -279,7 +297,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             baslik={secili == null ? 'Görevi kuyruğa ekle' : 'Görevi ata ve bildirim gönder'}
             onPress={gonder}
             yukleniyor={gonderiliyor}
-            devreDisi={simYok || !kod}
+            devreDisi={simYok || !kod || !!isYok}
             yukseklik={52}
             style={{ borderRadius: kose.kart, marginHorizontal: bosluk.xxl }}
           />

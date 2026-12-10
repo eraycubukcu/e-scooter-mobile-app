@@ -65,7 +65,7 @@ type Baglam = {
   gorevler: Gorev[];
   simHatasi: string | null;
   simYenile: () => Promise<void>;
-  simAyarla: (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => Promise<void>;
+  simAyarla: (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) => Promise<void>;
   otomatikAyarla: (acik: boolean) => Promise<void>;
   gorevOlustur: (istek: GorevIstegi) => Promise<Gorev>;
   gorevIptal: (id: number) => Promise<void>;
@@ -78,6 +78,7 @@ type Baglam = {
   // Olaylar ve bildirimler (3 sn'de bir /olaylar yoklanır)
   sonOlaylar: Olay[]; // en yenisi başta
   anlikOlay: Olay | null; // sistem bildirimi gösterilemiyorsa uygulama içi bant
+  anlikEk: number; // bant açıkken gelen, ayrıca gösterilmeyen olay sayısı
   anlikOlayiKapat: () => void;
   bildirimIzni: IzinDurumu;
 
@@ -128,6 +129,8 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [gorevFormu, setGorevFormu] = useState<GorevFormuBaslangici | null>(null);
   const [sonOlaylar, setSonOlaylar] = useState<Olay[]>([]);
   const [anlikOlay, setAnlikOlay] = useState<Olay | null>(null);
+  const [anlikEk, setAnlikEk] = useState(0);
+  const bantAcik = useRef(false);
   const [izin, setIzin] = useState<IzinDurumu>('bilinmiyor');
   const sonOlayId = useRef<number | null>(null); // null: henüz ilk yoklama yapılmadı
 
@@ -241,7 +244,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   useOnPlandaTekrarla(modelHazir, SIM_ARALIGI_MS, simYenile, apiAdresi);
 
   const simAyarla = useCallback(
-    async (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => {
+    async (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) => {
       const d = await api.sahaAyarla(adresRef.current, ayar);
       setSim(d);
       await simYenile();
@@ -325,7 +328,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     if (!bildirilecek.length) return;
     const sistem = bildirimAcikRef.current && izinRef.current === 'verildi';
     if (!sistem) {
+      // Bant açıkken yeni olay onu değiştirmez (hızlı saatte bant yağmuru olmasın); sayısı eklenir
+      if (bantAcik.current) {
+        setAnlikEk((n) => n + bildirilecek.length);
+        return;
+      }
+      bantAcik.current = true;
       setAnlikOlay(bildirilecek[bildirilecek.length - 1]);
+      setAnlikEk(bildirilecek.length - 1);
       return;
     }
     try {
@@ -334,12 +344,17 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       if (kalan > 0) await ozetBildir(kalan, bildirilecek[kalan - 1]);
       for (const o of tekTek) await olayBildir(o);
     } catch {
+      bantAcik.current = true;
       setAnlikOlay(bildirilecek[bildirilecek.length - 1]);
     }
   }, []);
 
   useOnPlandaTekrarla(modelHazir, OLAY_ARALIGI_MS, olaylariYokla, apiAdresi);
-  const anlikOlayiKapat = useCallback(() => setAnlikOlay(null), []);
+  const anlikOlayiKapat = useCallback(() => {
+    bantAcik.current = false;
+    setAnlikOlay(null);
+    setAnlikEk(0);
+  }, []);
 
   // İlk açılışta (bildirimler açıksa) izin istenir
   const izinIstendi = useRef(false);
@@ -402,14 +417,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, seciliIstasyon, setSeciliIstasyon, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
-      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, bildirimIzni: izin,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikEk, anlikOlayiKapat, bildirimIzni: izin,
     }),
     [
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
       bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, seciliIstasyon, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
-      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, izin,
+      gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikEk, anlikOlayiKapat, izin,
     ],
   );
 

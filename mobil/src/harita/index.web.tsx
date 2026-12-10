@@ -43,6 +43,7 @@ type MapViewProps = {
   style?: StyleProp<ViewStyle>;
   initialRegion?: Bolge;
   onMapReady?: () => void;
+  onRegionChangeComplete?: (b: Bolge) => void;
   children?: ReactNode;
   // native'e özgü prop'lar web'de yok sayılır
   mapType?: string;
@@ -59,10 +60,11 @@ export type MapViewRef = {
   animateToRegion: (b: Bolge, ms?: number) => void;
 };
 
-const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView({ style, initialRegion, onMapReady, children }, ref) {
+const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView({ style, initialRegion, onMapReady, onRegionChangeComplete, children }, ref) {
   const kap = useRef<HTMLDivElement>(null);
   const [harita, setHarita] = useState<L.Map | null>(null);
   const hazir = useGuncel(onMapReady);
+  const bolgeDegisti = useGuncel(onRegionChangeComplete);
   const ilk = useRef(initialRegion);
 
   useEffect(() => {
@@ -76,6 +78,13 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView({ style, i
     }).addTo(m);
     const karolar = m.getPane('tilePane');
     if (karolar) karolar.style.filter = 'grayscale(0.75) brightness(1.06) contrast(0.92)';
+    m.on('moveend', () => {
+      const s = m.getBounds();
+      bolgeDegisti.current?.({
+        latitude: s.getCenter().lat, longitude: s.getCenter().lng,
+        latitudeDelta: s.getNorth() - s.getSouth(), longitudeDelta: s.getEast() - s.getWest(),
+      });
+    });
     const gozcu = new ResizeObserver(() => m.invalidateSize());
     gozcu.observe(kap.current);
     setHarita(m);
@@ -84,7 +93,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView({ style, i
       gozcu.disconnect();
       m.remove();
     };
-  }, [hazir]);
+  }, [hazir, bolgeDegisti]);
 
   useImperativeHandle(ref, () => ({
     fitToCoordinates: (n, o) => {
