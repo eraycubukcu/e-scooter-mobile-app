@@ -50,9 +50,9 @@ export function PlanEkrani() {
 
   // Uyarıdan görev: türü ve adedi uyarı metninden çıkar
   const gorevAc = (u: Uyari) => {
-    const adet = u.tur === 'ŞARJ' ? undefined : Number(u.mesaj.match(/(d+) araç takviyesi/)?.[1] ?? u.mesaj.match(/≈(d+)/)?.[1]) || undefined;
-    const tur = u.tur === 'ŞARJ' ? 'ŞARJ' : u.id.endsWith('-birikim') ? 'TOPLAMA' : 'TAKVİYE';
-    gorevFormunuAc({ bolge: u.bolge ?? undefined, tur, adet, uyariId: u.id });
+    // Bölge düzeyindeki uyarıdan açılır; form o bölgenin en ihtiyaçlı istasyonunu seçer
+    const tur = u.id.endsWith('-birikim') ? 'TOPLAMA' : 'TAKVİYE';
+    gorevFormunuAc({ bolge: u.bolge ?? undefined, tur });
   };
 
   const haritadaGoster = (b: number) => {
@@ -60,6 +60,8 @@ export function PlanEkrani() {
     gezinti.navigate('Harita');
   };
 
+  // Plan günü filonun günüyse (bugün) gerçekleşen kiralamalar tahminle yan yana
+  const bugun = sim && plan && sim.tarih === plan.tarih ? sim.bugun : null;
   const kaynak = plan?.hava_kaynagi === 'Senaryo' ? 'senaryo' : plan?.hava_kaynagi === 'Open-Meteo' ? 'Open-Meteo' : 'iklim ortalaması';
   const uyarilar = plan?.uyarilar.filter((u) => u.tur !== 'BİLGİ') ?? [];
   const soguk = (gercekHava?.ozet.sicaklik_max ?? 10) <= 1;
@@ -118,8 +120,12 @@ export function PlanEkrani() {
             ) : null}
 
             <View style={s.ozet}>
-              <KucukKutu buyuk zemin={renk.yuzey} etiket="Kiralama" deger={sayiKisa(plan.sehir.toplam_tahmin, 0)} />
-              <KucukKutu buyuk zemin={renk.yuzey} etiket="Önerilen araç" deger={String(plan.sehir.toplam_arac)} />
+              <KucukKutu buyuk zemin={renk.yuzey} etiket="Tahmin" deger={sayiKisa(plan.sehir.toplam_tahmin, 0)} />
+              {bugun ? (
+                <KucukKutu buyuk zemin={renk.yuzey} etiket="Gerçekleşen" deger={String(bugun.kiralama)} />
+              ) : (
+                <KucukKutu buyuk zemin={renk.yuzey} etiket="Bisiklet" deger={String(plan.sehir.toplam_arac)} />
+              )}
               <KucukKutu buyuk zemin={renk.yuzey} etiket="Yoğun saat" deger={plan.sehir.yogun_saatler.length ? araliklar(plan.sehir.yogun_saatler) : 'Yok'} />
             </View>
 
@@ -128,7 +134,17 @@ export function PlanEkrani() {
                 <Metin agirlik="kalin" boyut={14}>Şehir geneli saatlik tahmin</Metin>
                 <Metin boyut={11} renk={renk.metinIkincil}>kiralama / saat</Metin>
               </View>
-              <SaatGrafigi degerler={plan.sehir.saatlik.map((x) => x.profil_tahmin)} yogunSaatler={plan.sehir.yogun_saatler} />
+              <SaatGrafigi
+                degerler={plan.sehir.saatlik.map((x) => x.profil_tahmin)}
+                yogunSaatler={plan.sehir.yogun_saatler}
+                gerceklesen={bugun?.saatlik}
+                simdikiSaat={bugun ? Number(sim?.saat_metni.slice(0, 2)) : undefined}
+              />
+              {bugun ? (
+                <Metin boyut={12} renk={renk.metinIkincil}>
+                  Sahada bugün {bugun.kiralama} kiralama{bugun.karsilanamayan ? `, ${bugun.karsilanamayan} talep bisiklet bulamadı` : ''} · model günün tamamı için ≈{sayiKisa(plan.sehir.toplam_tahmin, 0)} bekliyor.
+                </Metin>
+              ) : null}
             </Bolum>
 
             <View style={{ gap: bosluk.s }}>
@@ -139,7 +155,7 @@ export function PlanEkrani() {
                     key={u.id}
                     uyari={u}
                     onBolgeGoster={haritadaGoster}
-                    onGorevOlustur={sim && (u.tur === 'DAĞITIM' || u.tur === 'ŞARJ') ? gorevAc : undefined}
+                    onGorevOlustur={sim && u.tur === 'DAĞITIM' ? gorevAc : undefined}
                   />
                 ))
               ) : (
@@ -152,7 +168,7 @@ export function PlanEkrani() {
 
             <Bolum baslik="Bölge planı" style={[s.kart12, { gap: 6 }]}>
               <View style={s.tabloSatiri}>
-                {['Bölge', 'Tip', 'Tahmin', 'Araç', 'Hazır'].map((b, i) => (
+                {['Bölge', 'Tip', 'Tahmin', 'Hedef', 'Hazır'].map((b, i) => (
                   <Metin key={b} agirlik="yariKalin" boyut={11} renk={renk.metinIkincil} style={SUTUN[i]}>{b}</Metin>
                 ))}
               </View>
@@ -163,7 +179,7 @@ export function PlanEkrani() {
                     key={b.bolge}
                     onPress={() => haritadaGoster(b.bolge)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Bölge ${b.bolge}, ${tip.kisa}, tahmin ${sayi(b.tahmin_kiralama)}, ${b.gerekli_arac} araç, hazır ${saat(b.hazir_olma_saati)}. Haritada göster`}
+                    accessibilityLabel={`Bölge ${b.bolge}, ${tip.kisa}, tahmin ${sayi(b.tahmin_kiralama)}, ${b.gerekli_arac} bisiklet, hazır ${saat(b.hazir_olma_saati)}. Haritada göster`}
                     style={({ pressed }) => [s.tabloSatiri, s.tabloVeri, pressed && { backgroundColor: renk.yuzeyIkincil }]}
                   >
                     <Metin agirlik="kalin" boyut={13} style={SUTUN[0]}>B{b.bolge}</Metin>
@@ -172,7 +188,9 @@ export function PlanEkrani() {
                       <Metin boyut={13} numberOfLines={1}>{tip.kisa}</Metin>
                     </View>
                     <Metin boyut={13} style={SUTUN[2]}>{sayi(b.tahmin_kiralama)}</Metin>
-                    <Metin boyut={13} style={SUTUN[3]}>{b.mevcut_arac != null ? `${b.mevcut_arac}/${b.gerekli_arac}` : b.gerekli_arac}</Metin>
+                    <Metin boyut={13} style={SUTUN[3]} agirlik={b.eksik_arac ? 'yariKalin' : 'normal'} renk={b.eksik_arac ? renk.hataYazi : renk.metin}>
+                      {b.eksik_arac ? `${b.gerekli_arac} · −${b.eksik_arac}` : b.gerekli_arac}
+                    </Metin>
                     <Metin boyut={13} style={SUTUN[4]}>{saat(b.hazir_olma_saati)}</Metin>
                   </Pressable>
                 );

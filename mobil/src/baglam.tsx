@@ -9,7 +9,7 @@ import { api, hataMesaji } from './api';
 import { planTarihi as tarihHesapla } from './bicim';
 import { bildirimIzni, IzinDurumu, olayBildir, ozetBildir } from './bildirim';
 import type {
-  Bolge, Calisan, Gorev, GorevFormuBaslangici, GorevIstegi, Hava, Istasyon, Olay, Plan, PlanGunu, Saglik, Senaryo, SimBolge, SimDurumu,
+  Bolge, Calisan, Gorev, GorevFormuBaslangici, GorevIstegi, Hava, Istasyon, Olay, Plan, PlanGunu, Saglik, SahaBolgesi, SahaDurumu, Senaryo,
 } from './tipler';
 
 const ANAHTAR_ADRES = 'api_adresi';
@@ -21,7 +21,7 @@ const SIM_ARALIGI_MS = 3000;
 const OLAY_ARALIGI_MS = 3000;
 const OLAY_SAKLAMA = 40;
 const TEK_TEK_BILDIRIM = 3; // bir yoklamada bundan fazla olay gelirse geri kalanı özetlenir
-const BILDIRILMEYEN: Olay['tur'][] = ['SİMÜLASYON'];
+const BILDIRILMEYEN: Olay['tur'][] = ['SİSTEM'];
 const BACKEND_PORT = 8000;
 
 export type BaglantiDurumu = 'bilinmiyor' | 'bagli' | 'yok';
@@ -55,10 +55,12 @@ type Baglam = {
   // Ekranlar arası seçim (Plan → "Haritada göster")
   seciliBolge: number | null;
   setSeciliBolge: (b: number | null) => void;
+  seciliIstasyon: string | null;
+  setSeciliIstasyon: (kod: string | null) => void;
 
-  // Saha ekibi simülasyonu (3 sn'de bir yoklanır)
-  sim: SimDurumu | null;
-  simBolgeleri: Map<number, SimBolge>; // yalnızca plan günü simülasyon günüyse dolu
+  // Bisiklet filosu ve saha ekibi (3 sn'de bir yoklanır)
+  sim: SahaDurumu | null;
+  simBolgeleri: Map<number, SahaBolgesi>; // yalnızca plan günü filonun günüyse dolu
   calisanlar: Calisan[];
   gorevler: Gorev[];
   simHatasi: string | null;
@@ -118,7 +120,8 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const [bolgeler, setBolgeler] = useState<Bolge[]>([]);
   const [istasyonlar, setIstasyonlar] = useState<Istasyon[] | null>(null);
   const [seciliBolge, setSeciliBolge] = useState<number | null>(null);
-  const [sim, setSim] = useState<SimDurumu | null>(null);
+  const [sim, setSim] = useState<SahaDurumu | null>(null);
+  const [seciliIstasyon, setSeciliIstasyon] = useState<string | null>(null);
   const [calisanlar, setCalisanlar] = useState<Calisan[]>([]);
   const [gorevler, setGorevler] = useState<Gorev[]>([]);
   const [simHatasi, setSimHatasi] = useState<string | null>(null);
@@ -212,12 +215,12 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     [planYenile],
   );
 
-  // --- Saha ekibi simülasyonu -------------------------------------------------------------
+  // --- Bisiklet filosu ve saha ekibi ---------------------------------------------------------
   const bitenSayisi = useRef<number | null>(null);
   const simYenile = useCallback(async () => {
     const adres = adresRef.current;
     try {
-      const [d, c, g] = await Promise.all([api.simulasyon(adres), api.calisanlar(adres), api.gorevler(adres)]);
+      const [d, c, g] = await Promise.all([api.saha(adres), api.calisanlar(adres), api.gorevler(adres)]);
       if (adresRef.current !== adres) return;
       // Sunucu yeniden başladıysa olay numaraları baştan başlar
       if (sonOlayId.current !== null && d.son_olay_id < sonOlayId.current) sonOlayId.current = d.son_olay_id;
@@ -239,7 +242,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
 
   const simAyarla = useCallback(
     async (ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean }) => {
-      const d = await api.simulasyonAyarla(adresRef.current, ayar);
+      const d = await api.sahaAyarla(adresRef.current, ayar);
       setSim(d);
       await simYenile();
       if (ayar.sifirla || ayar.canli) await planYenile();
@@ -275,7 +278,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
   const gorevFormunuAc = useCallback((b?: GorevFormuBaslangici) => setGorevFormu(b ?? {}), []);
   const gorevFormunuKapat = useCallback(() => setGorevFormu(null), []);
 
-  // Plan günü simülasyon günüyse bölgelerdeki anlık araç sayısı plana işlenir
+  // Plan günü filonun günüyse bölgelerdeki kiralanabilir bisiklet ve istasyon eksikleri plana işlenir
   const simBolgeleri = useMemo(
     () => new Map(sim && sim.tarih === planTarihi ? sim.bolgeler.map((b) => [b.bolge, b]) : []),
     [sim, planTarihi],
@@ -286,7 +289,7 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
       ...planHam,
       bolgeler: planHam.bolgeler.map((b) => {
         const c = simBolgeleri.get(b.bolge);
-        return c ? { ...b, mevcut_arac: c.mevcut_arac, eksik_arac: Math.max(0, b.gerekli_arac - c.mevcut_arac) } : b;
+        return c ? { ...b, mevcut_arac: c.mevcut_arac, eksik_arac: c.eksik_arac } : b;
       }),
     };
   }, [planHam, simBolgeleri, planTarihi]);
@@ -397,14 +400,14 @@ export function BaglamSaglayici({ children }: { children: ReactNode }) {
     () => ({
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
-      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, bildirimAcik, bildirimDegistir,
+      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, setSeciliBolge, seciliIstasyon, setSeciliIstasyon, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
       gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, bildirimIzni: izin,
     }),
     [
       hazir, apiAdresi, apiAdresiniKaydet, baglanti, saglik, sonHata, yenile,
       planGunu, planGunuDegistir, planTarihi, plan, hava, planYukleniyor, planHatasi, planYenile, senaryoAyarla, senaryoIsleniyor,
-      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, bildirimAcik, bildirimDegistir,
+      bolgeler, istasyonlar, istasyonlariYukle, seciliBolge, seciliIstasyon, bildirimAcik, bildirimDegistir,
       sim, simBolgeleri, calisanlar, gorevler, simHatasi, simYenile, simAyarla, otomatikAyarla, gorevOlustur, gorevIptal,
       gorevFormu, gorevFormunuAc, gorevFormunuKapat, sonOlaylar, anlikOlay, anlikOlayiKapat, izin,
     ],

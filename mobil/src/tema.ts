@@ -115,7 +115,7 @@ export function tipRenkleri(kullanimTipi: string, yedekRenk = renk.notr): TipRen
   );
 }
 
-/** Araç eksikliği olan bölge: kırmızı kesik kenar */
+/** Bisiklet eksiği olan bölge: kırmızı kesik kenar */
 export const eksikBolge = { cizgi: renk.hata, rozetZemin: renk.hataZemin, rozetYazi: renk.hataYazi, kesik: [7, 4] };
 
 // --- Uyarı türleri --------------------------------------------------------------
@@ -124,7 +124,6 @@ export type UyariRenkleri = { zemin: string; yazi: string; kenar: string };
 export const uyariRenkleri: Record<string, UyariRenkleri> = {
   DAĞITIM: { zemin: renk.hataZemin, yazi: renk.hataYazi, kenar: renk.hataKenar },
   HAVA: { zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, kenar: renk.bilgiKenar },
-  ŞARJ: { zemin: renk.uyariZemin, yazi: renk.uyariYazi, kenar: renk.uyariKenar },
   YOĞUN: { zemin: renk.morZemin, yazi: renk.morYazi, kenar: renk.morKenar },
   BİLGİ: { zemin: renk.anaAcik, yazi: renk.ana, kenar: renk.anaKenar },
 };
@@ -133,15 +132,23 @@ export const uyariRenkleri: Record<string, UyariRenkleri> = {
 export const grafik = { normal: renk.ana, yogun: renk.hata };
 
 // --- Görev türleri ve çalışan durumları ---------------------------------------------
+export type DurumRenkleri = { ad: string; zemin: string; yazi: string; nokta: string };
+
 export type GorevRenkleri = { zemin: string; yazi: string; cubuk: string; ad: string; birim: string };
 
 export const gorevRenkleri: Record<string, GorevRenkleri> = {
-  TAKVİYE: { zemin: renk.anaAcik, yazi: renk.ana, cubuk: renk.ana, ad: 'Takviye', birim: 'araç' },
-  TOPLAMA: { zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, cubuk: renk.bilgi, ad: 'Toplama', birim: 'araç' },
-  ŞARJ: { zemin: renk.uyariZemin, yazi: renk.uyariYazi, cubuk: renk.uyari, ad: 'Şarj', birim: 'batarya' },
+  TAKVİYE: { zemin: renk.anaAcik, yazi: renk.ana, cubuk: renk.ana, ad: 'Takviye', birim: 'bisiklet' },
+  TOPLAMA: { zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, cubuk: renk.bilgi, ad: 'Toplama', birim: 'bisiklet' },
+  BAKIM: { zemin: renk.uyariZemin, yazi: renk.uyariYazi, cubuk: renk.uyari, ad: 'Bakım', birim: 'bisiklet' },
 };
 
-export type DurumRenkleri = { ad: string; zemin: string; yazi: string; nokta: string };
+/** İstasyon doluluğu: boş (kırmızı), az (turuncu), dengede (yeşil), dolu (mavi) */
+export const istasyonRenkleri: Record<string, DurumRenkleri> = {
+  boş: { ad: 'Boş', zemin: renk.hataZemin, yazi: renk.hataYazi, nokta: renk.hata },
+  az: { ad: 'Az', zemin: renk.uyariZemin, yazi: renk.uyariYazi, nokta: renk.uyari },
+  dengede: { ad: 'Dengede', zemin: renk.basariZemin, yazi: renk.basariYazi, nokta: renk.basari },
+  dolu: { ad: 'Dolu', zemin: renk.bilgiZemin, yazi: renk.bilgiYazi, nokta: renk.bilgi },
+};
 
 export const calisanDurumRenkleri: Record<string, DurumRenkleri> = {
   müsait: { ad: 'Müsait', zemin: renk.basariZemin, yazi: renk.basariYazi, nokta: renk.basari },

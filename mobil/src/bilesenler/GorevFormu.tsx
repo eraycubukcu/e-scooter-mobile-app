@@ -1,5 +1,5 @@
-// "Yeni görev" alt sayfası (tasarım ekran 4). Haritadaki bölge panelinden, plan uyarılarından
-// ve Görevler ekranındaki + butonundan açılır.
+// "Yeni görev" alt sayfası (tasarım ekran 4). Haritadaki istasyon/bölge panelinden, plan
+// uyarılarından ve Görevler ekranındaki + butonundan açılır. Görev bir istasyona verilir.
 
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -7,31 +7,44 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { hataMesaji } from '../api';
 import { useBaglam } from '../baglam';
-import { istasyonAdi, km, mesafeKm, saat, saatDk } from '../bicim';
-import { bosluk, calisanDurumRenkleri, gorevRenkleri, kose, renk, tipRenkleri } from '../tema';
-import type { Calisan, GorevFormuBaslangici, GorevTuru, SimBolge } from '../tipler';
+import { km, mesafeKm, saat, saatDk } from '../bicim';
+import { bosluk, calisanDurumRenkleri, gorevRenkleri, istasyonRenkleri, kose, renk } from '../tema';
+import type { Calisan, GorevFormuBaslangici, GorevTuru, SahaIstasyonu } from '../tipler';
 import { Ikon } from './Ikon';
 import { Avatar } from './SahaBilesenleri';
 import { Buton, Metin } from './Temel';
 
-const TURLER: GorevTuru[] = ['TAKVİYE', 'TOPLAMA', 'ŞARJ'];
-const SARJ_SINIRI = 30; // backend: SARJ_ESIGI + BATARYA_UYARI_PAYI
-const ROL: Record<GorevTuru, Calisan['rol']> = { TAKVİYE: 'dağıtım', TOPLAMA: 'dağıtım', ŞARJ: 'şarj' };
-const UST_SINIR: Record<GorevTuru, number> = { TAKVİYE: 10, TOPLAMA: 10, ŞARJ: 15 };
+const TURLER: GorevTuru[] = ['TAKVİYE', 'TOPLAMA', 'BAKIM'];
+const ROL: Record<GorevTuru, Calisan['rol']> = { TAKVİYE: 'dağıtım', TOPLAMA: 'dağıtım', BAKIM: 'bakım' };
+const KAMYONET = 10; // backend: KAMYONET_KAPASITE
+const DOLU_BOS_YUVA = 1; // backend: DOLU_BOS_YUVA
 
-function oneriTur(b: SimBolge | undefined): GorevTuru {
-  if (!b) return 'TAKVİYE';
-  if (b.eksik_arac > 0) return 'TAKVİYE';
-  if (b.ort_batarya < SARJ_SINIRI && b.mevcut_arac > 0) return 'ŞARJ';
-  if (b.birikim > 2) return 'TOPLAMA';
+const fazla = (i: SahaIstasyonu) => i.bisiklet + i.arizali - Math.max(i.hedef, Math.floor(i.yuva / 2));
+const ustSinir = (tur: GorevTuru, i: SahaIstasyonu | undefined) => (tur === 'BAKIM' ? Math.max(1, i?.yuva ?? 1) : KAMYONET);
+
+/** İstasyonun durumuna göre en uygun görev türü */
+function oneriTur(i: SahaIstasyonu | undefined): GorevTuru {
+  if (!i) return 'TAKVİYE';
+  if (i.hedef > i.bisiklet) return 'TAKVİYE';
+  if (i.arizali > 0) return 'BAKIM';
+  if (i.yuva - i.bisiklet - i.arizali <= DOLU_BOS_YUVA && fazla(i) >= 2) return 'TOPLAMA';
   return 'TAKVİYE';
 }
 
-function oneriAdet(tur: GorevTuru, b: SimBolge | undefined): { adet: number; neden: string } {
-  if (!b) return { adet: 1, neden: '' };
-  if (tur === 'TAKVİYE') return b.eksik_arac ? { adet: b.eksik_arac, neden: 'planla eksik farkı' } : { adet: 1, neden: 'bölgede eksik yok' };
-  if (tur === 'TOPLAMA') return b.birikim ? { adet: b.birikim, neden: 'plandan fazla araç' } : { adet: 1, neden: 'bölgede fazla araç yok' };
-  return { adet: Math.min(15, Math.max(1, b.mevcut_arac)), neden: 'bölgedeki araç sayısı' };
+function oneriAdet(tur: GorevTuru, i: SahaIstasyonu | undefined): { adet: number; neden: string } {
+  if (!i) return { adet: 1, neden: '' };
+  if (tur === 'TAKVİYE') {
+    const eksik = i.hedef - i.bisiklet;
+    return eksik > 0 ? { adet: Math.min(KAMYONET, eksik), neden: `hedef ${i.hedef}, yuvada ${i.bisiklet}` } : { adet: 1, neden: 'istasyon hedefte' };
+  }
+  if (tur === 'BAKIM') return i.arizali ? { adet: i.arizali, neden: 'arızalı bisiklet' } : { adet: 1, neden: 'arıza bildirimi yok' };
+  const f = fazla(i);
+  return f > 0 ? { adet: Math.min(KAMYONET, f), neden: 'yuvalar dolmak üzere' } : { adet: 1, neden: 'fazla bisiklet yok' };
+}
+
+/** İhtiyaç sırası: boş/az (hedef farkı), arızalı, dolu */
+function ihtiyac(i: SahaIstasyonu): number {
+  return Math.max(0, i.hedef - i.bisiklet) * 3 + i.arizali * 2 + (i.durum === 'dolu' ? 2 : 0);
 }
 
 export function GorevFormu() {
@@ -41,55 +54,64 @@ export function GorevFormu() {
 }
 
 function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: () => void }) {
-  const { sim, calisanlar, bolgeler, plan, gorevOlustur, baglanti } = useBaglam();
+  const { sim, calisanlar, gorevOlustur, baglanti } = useBaglam();
   const { bottom } = useSafeAreaInsets();
-  const simBolge = useMemo(() => new Map(sim?.bolgeler.map((b) => [b.bolge, b]) ?? []), [sim]);
+  const istasyonlar = useMemo(() => sim?.istasyonlar ?? [], [sim]);
+  const bul = (kod: string | undefined) => istasyonlar.find((i) => i.kod === kod);
 
-  const ilkBolge = baslangic.bolge
-    ?? [...(sim?.bolgeler ?? [])].sort((a, b) => b.eksik_arac - a.eksik_arac)[0]?.bolge
-    ?? bolgeler[0]?.bolge ?? 0;
-  const ilkTur = baslangic.tur ?? oneriTur(simBolge.get(ilkBolge));
-  const [bolge, setBolge] = useState(ilkBolge);
-  const [tur, setTur] = useState<GorevTuru>(ilkTur);
-  const [adet, setAdet] = useState(baslangic.adet ?? oneriAdet(ilkTur, simBolge.get(ilkBolge)).adet);
+  // İhtiyacı olan istasyonlar (seçim çipleri); bölge verildiyse önce o bölgedekiler
+  const ihtiyacli = useMemo(
+    () => istasyonlar
+      .filter((i) => ihtiyac(i) > 0)
+      .sort((a, b) => Number(b.bolge === baslangic.bolge) - Number(a.bolge === baslangic.bolge) || ihtiyac(b) - ihtiyac(a))
+      .slice(0, 12),
+    [istasyonlar, baslangic.bolge],
+  );
+
+  const [kod, setKod] = useState<string | undefined>(() => baslangic.istasyon ?? ihtiyacli[0]?.kod ?? istasyonlar[0]?.kod);
+  const ist = bul(kod);
+  const [tur, setTur] = useState<GorevTuru>(() => baslangic.tur ?? oneriTur(ist));
+  const [adet, setAdet] = useState(() => baslangic.adet ?? oneriAdet(baslangic.tur ?? oneriTur(ist), ist).adet);
   const [seciliCalisan, setSeciliCalisan] = useState<number | null | undefined>(undefined); // undefined: en yakını kullan
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
-  const b = simBolge.get(bolge);
-  const bilgi = bolgeler.find((x) => x.bolge === bolge);
-  const planB = plan?.bolgeler.find((x) => x.bolge === bolge);
-  const oneri = oneriAdet(tur, b);
+  const oneri = oneriAdet(tur, ist);
   const r = gorevRenkleri[tur];
+  const sinir = ustSinir(tur, ist);
 
-  const bolgeSec = (yeni: number) => {
-    setBolge(yeni);
-    setAdet(oneriAdet(tur, simBolge.get(yeni)).adet);
+  const istasyonSec = (yeni: string) => {
+    const i = bul(yeni);
+    const t = oneriTur(i);
+    setKod(yeni);
+    setTur(t);
+    setAdet(oneriAdet(t, i).adet);
     setSeciliCalisan(undefined);
   };
   const turSec = (yeni: GorevTuru) => {
     setTur(yeni);
-    setAdet(oneriAdet(yeni, b).adet);
+    setAdet(oneriAdet(yeni, ist).adet);
     setSeciliCalisan(undefined);
   };
 
   // Rolü uyan çalışanlar: müsaitler yakından uzağa, sonra meşguller
   const adaylar = useMemo(() => {
-    const merkez = bilgi?.merkez;
+    const hedef = ist?.konum;
     return calisanlar
       .filter((c) => c.rol === ROL[tur])
-      .map((c) => ({ c, km: merkez ? mesafeKm(c.konum, merkez) : 0 }))
+      .map((c) => ({ c, km: hedef ? mesafeKm(c.konum, hedef) : 0 }))
       .sort((x, y) => Number(x.c.durum !== 'müsait') - Number(y.c.durum !== 'müsait') || x.km - y.km);
-  }, [calisanlar, tur, bilgi]);
+  }, [calisanlar, tur, ist]);
   const enYakin = adaylar.find((a) => a.c.durum === 'müsait')?.c.id ?? null;
   const secili = seciliCalisan === undefined ? enYakin : seciliCalisan;
   const seciliC = adaylar.find((a) => a.c.id === secili)?.c;
 
   const gonder = async () => {
+    if (!kod) return;
     setGonderiliyor(true);
     setHata(null);
     try {
-      await gorevOlustur({ bolge, tur, adet, calisan_id: secili, ilgili_uyari_id: baslangic.uyariId ?? null });
+      await gorevOlustur({ istasyon: kod, tur, adet: Math.min(adet, sinir), calisan_id: secili });
       kapat();
     } catch (e) {
       setHata(hataMesaji(e));
@@ -98,25 +120,25 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
     }
   };
 
-  const tip = bilgi ? tipRenkleri(bilgi.kullanim_tipi, bilgi.renk) : null;
-  const durumMetni = b
-    ? b.eksik_arac ? `${b.eksik_arac} araç eksik` : b.birikim ? `${b.birikim} araç fazla` : 'araç yeterli'
+  const durum = ist ? istasyonRenkleri[ist.durum] : null;
+  const bolgePlani = sim?.bolgeler.find((b) => b.bolge === ist?.bolge);
+  const altBilgi = ist
+    ? [
+      `${ist.kod} · Bölge ${ist.bolge}`,
+      `${ist.bisiklet}/${ist.yuva} bisiklet, hedef ${ist.hedef}`,
+      ist.arizali ? `${ist.arizali} arızalı` : null,
+      bolgePlani ? `hazır ${saat(bolgePlani.hazir_olma_saati)}` : null,
+    ].filter(Boolean).join(' · ')
     : '';
-  const altBilgi = [
-    tip?.kisa,
-    bilgi ? istasyonAdi(bilgi.ornek_istasyon).replace(/ (Durağı|Yürüyüş).*$/, '') : null,
-    b ? `${durumMetni}, hazır ${saat(planB?.hazir_olma_saati ?? b.hazir_olma_saati)} · batarya %${Math.round(b.ort_batarya)}` : null,
-  ].filter(Boolean).join(' · ');
 
   const depoNotu = seciliC && tur === 'TAKVİYE' && seciliC.yuk < adet
-    ? `Kamyonette ${seciliC.yuk} araç var; önce depodan yüklenecek.`
+    ? `Kamyonette ${seciliC.yuk} bisiklet var; önce depodan yüklenecek.`
     : seciliC && tur === 'TOPLAMA' && seciliC.kapasite - seciliC.yuk < adet
       ? 'Kamyonette yer yok; önce depoda boşaltılacak.'
-      : seciliC && tur === 'ŞARJ' && seciliC.yuk < adet
-        ? `Ekipte ${seciliC.yuk} dolu batarya var; önce depoya uğranacak.`
-        : null;
+      : null;
 
   const simYok = !sim;
+  const cipler = ist && !ihtiyacli.some((i) => i.kod === ist.kod) ? [ist, ...ihtiyacli] : ihtiyacli;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={kapat} statusBarTranslucent>
@@ -135,33 +157,46 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             {simYok ? (
               <View style={[s.not, s.notHata]}>
                 <Metin boyut={13} renk={renk.hataYazi}>
-                  {baglanti === 'yok' ? 'Sunucuya bağlanılamıyor.' : 'Saha verisi henüz hazır değil; modeller eğitilince açılır.'}
+                  {baglanti === 'yok' ? 'Sunucuya bağlanılamıyor.' : 'Filo verisi henüz hazır değil; modeller eğitilince açılır.'}
                 </Metin>
               </View>
             ) : null}
 
-            <Metin agirlik="yariKalin" boyut={13}>Bölge</Metin>
-            <View style={s.bolgeler}>
-              {(sim?.bolgeler ?? []).map((x) => {
-                const sec = x.bolge === bolge;
-                return (
-                  <Pressable
-                    key={x.bolge}
-                    onPress={() => bolgeSec(x.bolge)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: sec }}
-                    accessibilityLabel={`Bölge ${x.bolge}, ${x.mevcut_arac} / ${x.gerekli_arac} araç`}
-                    style={[s.bolgeCip, sec && s.secili]}
-                  >
-                    <Metin agirlik="kalin" boyut={14}>B{x.bolge}</Metin>
-                    <Metin agirlik="yariKalin" boyut={11} renk={x.eksik_arac ? renk.hataYazi : renk.basariYazi}>
-                      {x.mevcut_arac}/{x.gerekli_arac}
-                    </Metin>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {altBilgi ? <Metin boyut={12} renk={renk.metinIkincil} style={{ marginTop: -4 }}>{altBilgi}</Metin> : null}
+            <Metin agirlik="yariKalin" boyut={13}>İstasyon</Metin>
+            {ist ? (
+              <View style={s.istasyon}>
+                <View style={[s.istasyonNokta, { backgroundColor: durum?.nokta }]} />
+                <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                  <Metin agirlik="kalin" boyut={15} numberOfLines={1}>{ist.ad}</Metin>
+                  <Metin boyut={12} renk={renk.metinIkincil} numberOfLines={2}>{altBilgi}</Metin>
+                </View>
+              </View>
+            ) : null}
+            {cipler.length > 1 ? (
+              <>
+                <Metin boyut={12} renk={renk.metinIkincil}>İhtiyacı olan istasyonlar</Metin>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.cipler}>
+                  {cipler.map((x) => {
+                    const sec = x.kod === kod;
+                    const d = istasyonRenkleri[x.durum];
+                    return (
+                      <Pressable
+                        key={x.kod}
+                        onPress={() => istasyonSec(x.kod)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: sec }}
+                        accessibilityLabel={`${x.ad}, ${x.bisiklet} / ${x.yuva} bisiklet, ${d.ad}`}
+                        style={[s.cip, sec && s.secili]}
+                      >
+                        <View style={[s.cipNokta, { backgroundColor: d.nokta }]} />
+                        <Metin agirlik="yariKalin" boyut={12} numberOfLines={1} style={{ maxWidth: 130 }}>{x.ad}</Metin>
+                        <Metin boyut={12} renk={renk.metinIkincil}>{x.bisiklet}/{x.hedef}{x.arizali ? ` · ${x.arizali}⚠` : ''}</Metin>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            ) : null}
 
             <Metin agirlik="yariKalin" boyut={13} style={s.etiket}>Görev türü</Metin>
             <View style={s.turler}>
@@ -183,7 +218,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
 
             <View style={[s.adetSatiri, s.etiket]}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Metin agirlik="yariKalin" boyut={13}>{tur === 'ŞARJ' ? 'Batarya sayısı' : 'Araç sayısı'}</Metin>
+                <Metin agirlik="yariKalin" boyut={13}>{tur === 'BAKIM' ? 'Onarılacak bisiklet' : 'Bisiklet sayısı'}</Metin>
                 {oneri.neden ? (
                   <Metin boyut={12} renk={renk.metinIkincil}>Öneri: {oneri.adet} {r.birim} ({oneri.neden})</Metin>
                 ) : null}
@@ -191,7 +226,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
               <View style={s.sayac}>
                 <SayacButonu ikon="eksi" onPress={() => setAdet((a) => Math.max(1, a - 1))} devreDisi={adet <= 1} />
                 <Metin agirlik="baslik" boyut={20} style={s.sayacDeger} accessibilityLiveRegion="polite">{adet}</Metin>
-                <SayacButonu ikon="arti" onPress={() => setAdet((a) => Math.min(UST_SINIR[tur], a + 1))} devreDisi={adet >= UST_SINIR[tur]} />
+                <SayacButonu ikon="arti" onPress={() => setAdet((a) => Math.min(sinir, a + 1))} devreDisi={adet >= sinir} />
               </View>
             </View>
 
@@ -199,18 +234,18 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             {enYakin === null && adaylar.length ? (
               <View style={[s.not, s.notUyari]}>
                 <Metin boyut={13} renk={renk.uyariYazi}>
-                  Müsait {ROL[tur] === 'şarj' ? 'şarj ekibi' : 'dağıtım çalışanı'} yok. Görev bekleyecek, ilk boşalan çalışana atanacak.
+                  Müsait {ROL[tur] === 'bakım' ? 'bakım teknisyeni' : 'dağıtım çalışanı'} yok. Görev bekleyecek, ilk boşalan çalışana atanacak.
                 </Metin>
               </View>
             ) : null}
             {adaylar.map(({ c, km: uzaklik }) => {
               const musait = c.durum === 'müsait';
               const sec = c.id === secili;
-              const durum = calisanDurumRenkleri[c.durum].ad.toLocaleLowerCase('tr');
+              const durumAdi = calisanDurumRenkleri[c.durum].ad.toLocaleLowerCase('tr');
               const ek = c.durum === 'mola' && c.mola_bitis
                 ? `molada (${saatDk(c.mola_bitis)} bitiyor)`
-                : c.aktif_gorev ? `${durum} (B${c.aktif_gorev.bolge})` : durum;
-              const yuk = c.rol === 'dağıtım' ? `kamyonette ${c.yuk} araç` : `${c.yuk} batarya`;
+                : c.aktif_gorev ? `${durumAdi} (${c.aktif_gorev.istasyon})` : durumAdi;
+              const yuk = c.rol === 'dağıtım' ? ` · kamyonette ${c.yuk}` : '';
               return (
                 <Pressable
                   key={c.id}
@@ -224,7 +259,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
                   <View style={{ flex: 1, gap: 2 }}>
                     <Metin agirlik="yariKalin" boyut={15}>{c.ad}</Metin>
                     <Metin boyut={12} renk={renk.metinIkincil}>
-                      {c.rol === 'dağıtım' ? 'Dağıtım' : 'Şarj'} · {ek} · {km(uzaklik)}{musait ? ` · ${yuk}` : ''}
+                      {c.rol === 'dağıtım' ? 'Dağıtım' : 'Bakım'} · {ek} · {km(uzaklik)}{musait ? yuk : ''}
                     </Metin>
                   </View>
                   {c.id === enYakin ? <Metin agirlik="kalin" boyut={12} renk={renk.basariYazi}>En yakın</Metin> : null}
@@ -244,7 +279,7 @@ function Form({ baslangic, kapat }: { baslangic: GorevFormuBaslangici; kapat: ()
             baslik={secili == null ? 'Görevi kuyruğa ekle' : 'Görevi ata ve bildirim gönder'}
             onPress={gonder}
             yukleniyor={gonderiliyor}
-            devreDisi={simYok}
+            devreDisi={simYok || !kod}
             yukseklik={52}
             style={{ borderRadius: kose.kart, marginHorizontal: bosluk.xxl }}
           />
@@ -278,10 +313,16 @@ const s = StyleSheet.create({
   kapat: { width: 44, height: 44, borderRadius: kose.kart, backgroundColor: renk.segmentZemin, alignItems: 'center', justifyContent: 'center' },
   govde: { paddingHorizontal: bosluk.xxl, paddingTop: bosluk.m, paddingBottom: bosluk.xl, gap: bosluk.s },
   etiket: { marginTop: bosluk.s },
-  bolgeler: { flexDirection: 'row', gap: bosluk.s },
-  bolgeCip: {
-    flex: 1, alignItems: 'center', paddingVertical: bosluk.s, borderRadius: kose.kart, borderWidth: 2, borderColor: renk.kenar, gap: 1,
+  istasyon: {
+    flexDirection: 'row', alignItems: 'center', gap: bosluk.m, padding: bosluk.l, borderRadius: kose.bolum, backgroundColor: renk.segmentZemin,
   },
+  istasyonNokta: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: renk.yuzey },
+  cipler: { gap: bosluk.s, paddingRight: bosluk.s },
+  cip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: bosluk.m, height: 40, borderRadius: kose.kart,
+    borderWidth: 2, borderColor: renk.kenar,
+  },
+  cipNokta: { width: 10, height: 10, borderRadius: 5 },
   secili: { borderColor: renk.ana, backgroundColor: renk.anaAcik },
   turler: { flexDirection: 'row', gap: bosluk.s },
   turButonu: { flex: 1, height: 44, borderRadius: kose.kart, borderWidth: 2, borderColor: renk.kenar, alignItems: 'center', justifyContent: 'center' },

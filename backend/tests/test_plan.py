@@ -49,7 +49,9 @@ def test_bilgi_mesaji_referansla_ayni():
     tahminler = [b["tahmin_kiralama"] for b in REFERANS["bolgeler"]]
     araclar = sum(b["gerekli_arac"] for b in REFERANS["bolgeler"])
     assert round(sum(tahminler), 1) == REFERANS["sehir"]["toplam_tahmin"]
-    assert bilgi_mesaji(date(2026, 12, 9), "iş günü", sum(tahminler), araclar) == REFERANS["uyarilar"][0]["mesaj"]
+    # Notebook "araç" diyor; uygulama bisiklet filosu olduğu için "bisiklet" der, sayılar aynı
+    beklenen = REFERANS["uyarilar"][0]["mesaj"].replace(" araç öneriliyor", " bisiklet öneriliyor")
+    assert bilgi_mesaji(date(2026, 12, 9), "iş günü", sum(tahminler), araclar) == beklenen
 
 
 def test_referans_gunu_tam_plan(veri, modeller):
@@ -160,7 +162,16 @@ def test_uyarilar(veri, modeller):
     eksikler = {b["bolge"]: b["eksik_arac"] for b in plan["bolgeler"]}
     assert eksikler[2] == 0 and eksikler[1] > 0
     takviye = next(u for u in plan["uyarilar"] if u["id"] == "DAĞITIM-1-takviye")
-    assert f"{eksikler[1]} araç takviyesi" in takviye["mesaj"]
+    assert f"{eksikler[1]} bisiklet takviyesi" in takviye["mesaj"]
+    assert not any(u["tur"] == "ŞARJ" for u in plan["uyarilar"])  # bisiklet filosu: batarya uyarısı yok
+
+
+def test_eksik_arac_disaridan_verilir(veri, modeller):
+    """Filo, istasyon hedeflerinin bölgedeki toplam açığını verir; plan onu kullanır."""
+    yaz = hava.senaryodan_saatlik(hava.Senaryo(sicaklik_max=27, sicaklik_min=15))
+    mevcut = {b: 100 for b in range(5)}
+    plan = plan_olustur(date(2026, 6, 3), yaz, "test", veri, modeller, mevcut_arac=mevcut, eksik_arac={0: 0, 1: 3, 2: 0, 3: 0, 4: 0})
+    assert {b["bolge"]: b["eksik_arac"] for b in plan["bolgeler"]} == {0: 0, 1: 3, 2: 0, 3: 0, 4: 0}
     assert [u["oncelik"] for u in plan["uyarilar"]] == sorted(u["oncelik"] for u in plan["uyarilar"])
 
 
@@ -193,7 +204,7 @@ def test_plan_ve_hava_uc_noktalari(istemci):
 
     p = istemci.get("/plan", params={"tarih": "2026-12-09"}).json()
     assert p["tarih"] == "2026-12-09" and len(p["bolgeler"]) == 5 and len(p["sehir"]["saatlik"]) == 24
-    assert p["uyarilar"][0]["tur"] in {"BİLGİ", "HAVA", "YOĞUN", "ŞARJ", "DAĞITIM"}
+    assert p["uyarilar"][0]["tur"] in {"BİLGİ", "HAVA", "YOĞUN", "DAĞITIM"}
 
     assert istemci.get("/plan").status_code == 200  # varsayılan: yarın
     assert istemci.get("/plan", params={"tarih": "bozuk"}).status_code == 422

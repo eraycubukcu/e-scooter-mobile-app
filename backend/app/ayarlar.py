@@ -56,22 +56,36 @@ VARSAYILAN_RENK = "#5B6270"
 # Bölge modeli girdisi "açık istasyon": son kaç günde kullanılmış istasyonlar sayılır
 AKTIF_ISTASYON_GUN = 30
 
-# --- Saha ekibi simülasyonu (plan.md 3.3) ---------------------------------------
-DEPO_KONUM = (37.8716, 32.4930)          # Alaaddin Tepesi yakını; takviye araçları buradan çıkar
-SIM_BASLANGIC_SAATI = 6                  # sunum modunda sıfırlanan gün bu saatte başlar (canlıda: şu an)
-SIM_VARSAYILAN_HIZ = 1.0                 # sunum modu: 1 gerçek saniye = 1 simülasyon dakikası
-SIM_HIZ_ARALIGI = (0.5, 60.0)
-CANLI_TELAFI_SINIRI_DK = 24 * 60        # canlı modda saat geride kalırsa en fazla bu kadar dakika telafi edilir
-SIM_TOHUM = 7                            # başlangıç durumları tekrarlanabilir olsun
+# --- Bisiklet filosu ve saha ekibi -----------------------------------------------
+# Veride istasyonların yuva sayısı ve filo büyüklüğü yok; aşağıdakiler varsayımdır.
+FILO_BISIKLET = 240                      # ≈ istasyon başına 2 bisiklet (118 istasyon)
+DEPO_YEDEK = 20                          # ilk kurulumda depoda bekleyen bisiklet (kamyonetler dahil)
+YUVA_MIN, YUVA_MAX, YUVA_KAT = 3, 15, 2  # yuva = 3 + 2 × günlük ortalama kiralama (3…15)
+ARIZA_OLASILIGI = 0.02                   # yolculuk sonunda arıza bildirimi olasılığı
+BASLANGIC_ARIZALI = 2                    # ilk kurulumda bakım bekleyen bisiklet
+YOLCULUK_SURE_SAPMA = 0.5                # süre ~ lognormal(medyan, σ)
+YOLCULUK_MIN_DK = 3
+YURUME_KM = 0.4                          # istasyon boşsa kullanıcı bu mesafedeki istasyona yürür
+
+DEPO_KONUM = (37.8716, 32.4930)          # Alaaddin Tepesi yakını
+KAYIT_DOSYASI = BACKEND_KLASORU / "durum" / "saha.json"   # canlı filo durumu (yeniden başlatmada sürer)
+KAYIT_ARALIGI_SN = 30
+CANLI_TELAFI_SINIRI_DK = 24 * 60        # kapalıyken geçen süre en fazla bu kadar telafi edilir
+
+SUNUM_BASLANGIC_SAATI = 6                # sunum modunda "sabaha sar" bu saate döner
+SUNUM_VARSAYILAN_HIZ = 5.0               # sunum modu: 1 gerçek saniye = 5 dakika
+SUNUM_HIZ_ARALIGI = (0.5, 60.0)
+TOHUM = 7
+
 CALISAN_HIZ_KMH = 25
-KAMYONET_KAPASITE = 10                   # dağıtım: araç
-SARJ_KAPASITE = 15                       # şarj ekibi: batarya
-DEPO_ISLEM_DK = 8                        # depoda yükleme / boşaltma / batarya alma
-GOREV_SABIT_DK = 4                       # bölgede işe başlama
-GOREV_BIRIM_DK = 1.5                     # araç/batarya başına ek süre
+KAMYONET_KAPASITE = 10                   # dağıtım kamyoneti: bisiklet
+KAMYONET_BASLANGIC_YUK = 2               # vardiya başında kamyonette
+DEPO_ISLEM_DK = 8                        # depoda yükleme / boşaltma
+GOREV_SABIT_DK = 4                       # istasyonda işe başlama
+GOREV_BIRIM_DK = 1.5                     # bisiklet başına (takviye/toplama)
+BAKIM_BIRIM_DK = 6                       # arızalı bisiklet başına onarım
 MOLA_DK = 30
-OLAY_SAKLAMA = 500                       # bellekte tutulan son olay sayısı
-BILDIRIM_SAKLAMA = 50                    # çalışan başına
-BATARYA_UYARI_PAYI = 10                  # ort. batarya < SARJ_ESIGI + 10 → şarj ihtiyacı
-BIRIKIM_ESIGI = 2                        # mevcut − gerekli > 2 → toplama ihtiyacı
-OTOMATIK_ARALIK_DK = 5                   # otomatik mod bölgeleri bu sıklıkla (sim. dk) denetler
+OLAY_SAKLAMA = 500
+BILDIRIM_SAKLAMA = 50
+DOLU_BOS_YUVA = 1                        # boş yuva ≤ 1 → istasyon dolu sayılır
+OTOMATIK_ARALIK_DK = 5                   # otomatik mod istasyonları bu sıklıkla denetler

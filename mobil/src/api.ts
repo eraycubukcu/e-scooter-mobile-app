@@ -1,7 +1,7 @@
 // Tüm backend çağrıları. Hatalar kullanıcıya gösterilebilir Türkçe mesajlarla ApiHatasi olarak fırlatılır.
 
 import type {
-  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, Plan, Saglik, Senaryo, SimDurumu,
+  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, IstasyonDetayi, Plan, Saglik, Senaryo, SahaDurumu,
 } from './tipler';
 
 const ZAMAN_ASIMI_MS = 6000;
@@ -101,12 +101,13 @@ export const api = {
     istek<{ senaryo: Senaryo }>(adres, '/hava/senaryo', { method: 'POST', body: JSON.stringify(senaryo) }),
   senaryoKaldir: (adres: string) => istek<{ senaryo: null }>(adres, '/hava/senaryo', { method: 'DELETE' }),
 
-  // Saha ekibi simülasyonu
-  simulasyon: (adres: string) => istek<SimDurumu>(adres, '/simulasyon'),
-  simulasyonAyarla: (adres: string, ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
-    istek<SimDurumu>(adres, '/simulasyon', { method: 'POST', body: JSON.stringify(ayar) }),
+  // Bisiklet filosu ve saha ekibi
+  saha: (adres: string) => istek<SahaDurumu>(adres, '/saha'),
+  sahaAyarla: (adres: string, ayar: { canli?: boolean; hiz_carpani?: number; duraklat?: boolean; sifirla?: boolean; tarih?: string }) =>
+    istek<SahaDurumu>(adres, '/saha', { method: 'POST', body: JSON.stringify(ayar) }),
+  istasyonDetayi: (adres: string, kod: string) => istek<IstasyonDetayi>(adres, `/saha/istasyonlar/${encodeURIComponent(kod)}`),
   otomatikAyarla: (adres: string, acik: boolean) =>
-    istek<SimDurumu>(adres, '/otomatik', { method: 'POST', body: JSON.stringify({ acik }) }),
+    istek<SahaDurumu>(adres, '/otomatik', { method: 'POST', body: JSON.stringify({ acik }) }),
   calisanlar: (adres: string) => istek<Calisan[]>(adres, '/calisanlar'),
   bildirimler: (adres: string, calisanId: number) => istek<CalisanBildirimi[]>(adres, `/calisanlar/${calisanId}/bildirimler`),
   gorevler: (adres: string) => istek<Gorev[]>(adres, '/gorevler'),

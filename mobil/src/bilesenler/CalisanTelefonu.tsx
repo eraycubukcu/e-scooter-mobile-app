@@ -34,7 +34,7 @@ function ne_zaman(zaman: string, simdi: string | undefined): string {
 
 export function CalisanTelefonu({
   calisan, kapat, onYolTarifi,
-}: { calisan: Calisan; kapat: () => void; onYolTarifi: (bolge: number) => void }) {
+}: { calisan: Calisan; kapat: () => void; onYolTarifi: (istasyon: string) => void }) {
   const { apiAdresi, sim, gorevler } = useBaglam();
   const { top, bottom } = useSafeAreaInsets();
   const [bildirimler, setBildirimler] = useState<CalisanBildirimi[] | null>(null);
@@ -111,7 +111,7 @@ export function CalisanTelefonu({
                   >
                     <Metin agirlik="yariKalin" boyut={14} renk={renk.yuzey}>{kabulEdilen.has(ilk.id) ? 'Kabul edildi ✓' : 'Kabul et'}</Metin>
                   </Pressable>
-                  <Pressable onPress={() => onYolTarifi(ilkGorev.bolge)} accessibilityRole="button" style={[s.eylem, s.eylemCerceve]}>
+                  <Pressable onPress={() => onYolTarifi(ilkGorev.istasyon)} accessibilityRole="button" style={[s.eylem, s.eylemCerceve]}>
                     <Metin agirlik="yariKalin" boyut={14}>Yol tarifi</Metin>
                   </Pressable>
                 </View>

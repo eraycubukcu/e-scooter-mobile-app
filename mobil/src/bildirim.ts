@@ -49,7 +49,7 @@ export async function olayBildir(o: Olay): Promise<void> {
     content: {
       title: o.baslik,
       body: o.mesaj,
-      data: { olayId: o.id, bolge: o.bolge, gorevId: o.gorev_id, calisanId: o.calisan_id },
+      data: { olayId: o.id, bolge: o.bolge, istasyon: o.istasyon, gorevId: o.gorev_id, calisanId: o.calisan_id },
       sound: true,
     },
     trigger: Platform.OS === 'android' ? { channelId: KANAL } : null,
@@ -66,16 +66,16 @@ export async function denemeBildirimi(): Promise<void> {
 /** Hızlı simülasyonda bildirim yağmurunu önlemek için tek özet bildirimi */
 export async function ozetBildir(adet: number, son: Olay): Promise<void> {
   await Notifications.scheduleNotificationAsync({
-    content: { title: `${adet} yeni olay`, body: `Son: ${son.baslik}`, data: { bolge: son.bolge }, sound: true },
+    content: { title: `${adet} yeni olay`, body: `Son: ${son.baslik}`, data: { bolge: son.bolge, istasyon: son.istasyon }, sound: true },
     trigger: Platform.OS === 'android' ? { channelId: KANAL } : null,
   });
 }
 
 /** Bildirime dokunulunca çağrılır (bolge varsa haritada açılır) */
-export function bildirimDokunusunuDinle(fn: (veri: { bolge?: number | null; calisanId?: number | null }) => void) {
+export function bildirimDokunusunuDinle(fn: (veri: { bolge?: number | null; istasyon?: string | null; calisanId?: number | null }) => void) {
   if (Platform.OS === 'web') return () => undefined;
   const abonelik = Notifications.addNotificationResponseReceivedListener((r) => {
-    fn((r.notification.request.content.data ?? {}) as { bolge?: number | null; calisanId?: number | null });
+    fn((r.notification.request.content.data ?? {}) as { bolge?: number | null; istasyon?: string | null; calisanId?: number | null });
   });
   return () => abonelik.remove();
 }

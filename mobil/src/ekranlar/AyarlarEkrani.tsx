@@ -214,12 +214,13 @@ export function AyarlarEkrani() {
         <Bolum baslik="Varsayımlar" ek="(sunucuda, salt okunur)" style={{ gap: bosluk.s }}>
           {v ? (
             <>
-              <Satir etiket="Araç başına günlük yolculuk" deger={v.arac_basina_gunluk_yolculuk} />
+              <Satir etiket="Bisiklet başına günlük yolculuk" deger={v.arac_basina_gunluk_yolculuk} />
               <Satir etiket="Güvenlik payı" deger={`%${Math.round((v.guvenlik_payi - 1) * 100)}`} />
-              <Satir etiket="Batarya menzili" deger={`${v.batarya_menzil_km} km`} />
-              <Satir etiket="Şarj eşiği" deger={`%${v.sarj_esigi}`} />
-              <Satir etiket="Sabah batarya" deger={`%${v.sabah_batarya}`} />
               <Satir etiket="Hazırlık süresi" deger={`${v.hazirlik_suresi_saat} saat`} />
+              <Satir etiket="Filo" deger={`${v.filo_bisiklet} bisiklet`} />
+              <Satir etiket="İstasyon yuvası" deger={`${v.yuva_araligi[0]}–${v.yuva_araligi[1]}`} />
+              <Satir etiket="Kamyonet kapasitesi" deger={`${v.kamyonet_kapasite} bisiklet`} />
+              <Satir etiket="Yolculuk başına arıza" deger={`%${Math.round(v.ariza_olasiligi * 100)}`} />
             </>
           ) : (
             <Metin boyut={13} renk={renk.metinIkincil}>Sunucuya bağlanınca görünür.</Metin>

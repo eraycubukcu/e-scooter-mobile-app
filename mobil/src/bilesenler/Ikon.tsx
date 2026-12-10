@@ -49,6 +49,8 @@ const IKONLAR = {
   sag: { parcalar: [{ d: 'M9 6l6 6-6 6' }] },
   sol: { parcalar: [{ d: 'M15 6l-6 6 6 6' }], kalinlik: 2.2 },
   kamyonet: { parcalar: [{ d: 'M3 7h11v9H3zM14 10h4l3 3v3h-7' }], kalinlik: 2.4 },
+  anahtar: { parcalar: [{ d: 'M14.7 6.3a4 4 0 00-5.3 5.3L3 18v3h3l6.4-6.4a4 4 0 005.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z' }] },
+  bisiklet: { parcalar: [{ daire: [5.5, 17, 3.5] }, { daire: [18.5, 17, 3.5] }, { d: 'M5.5 17l4-8h7l2 8M9.5 9L12 17h-6.5M14 6h3' }] },
   simsek: { parcalar: [{ d: 'M13 2L4 14h7l-1 8 9-12h-7z' }], kalinlik: 2.4 },
   plan_gunu: { parcalar: [{ d: 'M12 3v3M12 18v3M3 12h3M18 12h3' }, { daire: [12, 12, 4] }], kalinlik: 2.4 },
   baglanti_yok: { parcalar: [{ d: 'M2 8.8a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16.1a5 5 0 017 0M12 20h.01M3 3l18 18' }] },

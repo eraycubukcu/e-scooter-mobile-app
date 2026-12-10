@@ -1,6 +1,7 @@
-# Konya Mikromobilite Operasyon Uygulaması
+# Konya Bisiklet Filosu Operasyon Uygulaması
 
-Konya kiralık bisiklet verisiyle eğitilen talep modellerini kullanan e-scooter operasyon uygulaması. Ayrıntılı plan için: [plan.md](plan.md).
+Konya kiralık bisiklet verisiyle eğitilen talep modelleri ve gerçek hava tahminiyle 118 istasyonluk
+bir bisiklet filosunu yöneten operasyon uygulaması. Ayrıntılı plan için: [plan.md](plan.md).
 
 ## Backend
 
@@ -24,30 +25,46 @@ tahminleri üretir.
 
 Testler: `cd backend && python -m pytest`
 
-### Saha ekibi simülasyonu
+### Bisiklet filosu ve saha ekibi
 
-Modeller eğitilince bellekte saha durumu kurulur: bugünün planı (gerçek hava), 7 çalışan
-(4 dağıtım kamyoneti, 3 şarj ekibi). Talebi en yüksek iki bölge eksik araçla, bir bölge düşük
-bataryayla başlar. Varsayılan **canlı** moddur: saha saati gerçek saatle (Türkiye) akar.
-Sunum için **sunum modu** saati hızlandırır (`{"hiz_carpani": 20}`: 1 sn = 20 dk); `{"canli": true}`
-şu anki saatten yeniden kurarak canlıya döner. Uygulamada: Ayarlar → Saha saati → Sunum modu.
+Modeller eğitilince filo kurulur: 118 gerçek istasyon (yuva sayısı istasyonun günlük kullanımına
+göre 3–15), numaralı 240 bisiklet (`KNY-001`…), depo ve 7 çalışan (4 dağıtım kamyoneti, 3 bakım
+teknisyeni). Veride yuva ve filo büyüklüğü olmadığı için bunlar varsayımdır (`app/ayarlar.py`).
+
+- **Talep modelden gelir:** bölgenin günlük tahmini (Random Forest, gerçek hava) × bölgenin saat
+  profili × istasyonun bölgedeki kullanım payı. Varış istasyonu istasyonun dönüş oranına ve
+  uzaklığa göre seçilir; böylece boşalan ve dolan istasyonlar kendiliğinden oluşur. İstasyonda
+  bisiklet yoksa kullanıcı 400 m içindeki istasyona yürür, orada da yoksa talep **karşılanamadı**
+  sayılır. Yolculukların %2'sinde bisiklet arıza bildirimiyle kiralamaya kapanır.
+- **İstasyon hedefleri plandan:** bölgenin gerekli bisiklet sayısı istasyonlara kullanım payına
+  göre dağıtılır. Hedefin altındaki istasyon "az" ya da "boş", yuvaları dolmak üzere olan "dolu" görünür.
+- **Görevler istasyona verilir:** TAKVİYE (depodan/kamyonetten bisiklet bırak), TOPLAMA (fazla
+  bisikleti kamyonete al), BAKIM (arızalı bisikleti yerinde onar). Kamyonette yeterli bisiklet
+  ya da yer yoksa önce depoya uğranır.
+- **Kalıcı:** canlı filo 30 sn'de bir ve kapanırken `backend/durum/saha.json`'a yazılır (git'e
+  eklenmez). Sunucu yeniden açılınca kaldığı yerden yüklenir ve aradaki süreyi (en çok 24 saat)
+  modelin talebiyle işleterek gerçek saate yetişir. İlk kurulumda filo gece yarısından şu ana
+  kadar işletilir; günün kiralamaları açılışta hazırdır.
+- **Sunum modu** saati hızlandırır (`{"hiz_carpani": 20}`: 1 sn = 20 dk). Canlı filoyu bozmaz:
+  sunuma geçerken canlı durum kaydedilir, `{"canli": true}` kayıtlı filoya döner ve gerçek saate
+  yetişir. Uygulamada: Ayarlar → Saha saati → Sunum modu.
 
 Swagger'dan (`/docs`) denemek için:
 
-1. `POST /simulasyon` → `{"hiz_carpani": 20}` (hızlandır)
-2. `POST /gorevler` → `{"bolge": 3, "tur": "TAKVİYE", "adet": 2}` (en yakın müsait çalışan atanır)
-3. `GET /calisanlar` ile konumun değiştiğini, `GET /gorevler/1` ile ilerlemeyi izle
-4. `GET /olaylar?sonra=0` ve `GET /calisanlar/{id}/bildirimler` ile olayları ve çalışana giden bildirimleri gör
+1. `GET /saha` → filo özeti, bugünkü kiralamalar, bölge ve istasyon durumları
+2. `GET /saha/istasyonlar/KON 1011` → istasyondaki bisikletler (numaralarıyla) ve önerilen görev adetleri
+3. `POST /gorevler` → `{"istasyon": "KON 1011", "tur": "TAKVİYE", "adet": 2}` (en yakın müsait çalışan atanır)
+4. `GET /calisanlar`, `GET /gorevler/1`, `GET /olaylar?sonra=0` ve `GET /calisanlar/{id}/bildirimler` ile izle
 
-`POST /simulasyon` → `{"sifirla": true}` sahayı baştan kurar (sunum modunda günün 06:00'sından); `/plan` simülasyon günü için
-bölgelerdeki anlık araç sayısını (`mevcut_arac`, `eksik_arac`) da döndürür.
+`POST /saha` → `{"sifirla": true}` filoyu baştan kurar (sunum modunda günün 06:00'sından). `/plan`
+bugün için bölgelerdeki kiralanabilir bisikleti (`mevcut_arac`) ve istasyon hedeflerinin açığını
+(`eksik_arac`) da döndürür.
 
 **Otomatik mod** (`POST /otomatik` → `{"acik": true}`, uygulamada Görevler ekranındaki anahtar):
-sistem her 5 simülasyon dakikasında plan ile bölge durumunu karşılaştırır. Araç eksikse
-TAKVİYE, gerekenden 2'den fazla araç birikmişse TOPLAMA, ortalama batarya %30'un altındaysa
-ŞARJ görevi açar. Aynı bölge ve tür için açık görev varsa yenisini açmaz. Görevler son saati
-en yakın olandan başlayarak rolü uyan en yakın müsait çalışana atanır; müsait çalışan yoksa
-`bekliyor` kalır.
+sistem her 5 dakikada istasyonları planla karşılaştırır. Hedefin altındaki istasyona TAKVİYE,
+arızalı bisikleti olana BAKIM, yuvaları dolmak üzere olana TOPLAMA görevi açar. Aynı istasyon ve
+tür için açık görev varsa yenisini açmaz. Görevler son saati en yakın olandan başlayarak rolü
+uyan en yakın müsait çalışana atanır; müsait çalışan yoksa `bekliyor` kalır.
 
 ## Mobil (Expo SDK 58)
 

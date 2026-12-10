@@ -20,6 +20,7 @@ export function olayGorunumu(o: Pick<Olay, 'tur'>): { ikon: IkonAdi; renk: strin
     case 'GÖREV_TAMAMLANDI': return { ikon: 'onay', renk: renk.basari };
     case 'GÖREV_İPTAL': return { ikon: 'kapat', renk: renk.notr };
     case 'UYARI': return { ikon: 'uyari', renk: renk.hata };
+    case 'SİSTEM': return { ikon: 'bisiklet', renk: renk.bilgi };
     case 'ÇALIŞAN_MÜSAİT': return { ikon: 'calisanlar', renk: renk.bilgi };
     default: return { ikon: 'plan_gunu', renk: renk.bilgi };
   }

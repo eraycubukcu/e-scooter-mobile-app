@@ -29,3 +29,13 @@ def ag_yok():
         hava.onbellegi_temizle()
         yield
     hava.onbellegi_temizle()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def kayit_gecici(tmp_path_factory):
+    """Testler gerçek filo kaydına (backend/durum/saha.json) dokunmasın."""
+    from app import ayarlar
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ayarlar, "KAYIT_DOSYASI", tmp_path_factory.mktemp("durum") / "saha.json")
+        yield

@@ -10,7 +10,7 @@ import { BaglantiBandi, EkranBasligi, EkranGovdesi } from '../bilesenler/EkranKa
 import { Ikon } from '../bilesenler/Ikon';
 import { olayGorunumu } from '../bilesenler/OlayBandi';
 import { GorevKarti, gorevBasligi } from '../bilesenler/SahaBilesenleri';
-import { Anahtar, Bolum, BosDurum, Buton, Metin, Segment, Yukleniyor } from '../bilesenler/Temel';
+import { Anahtar, Bolum, BosDurum, Buton, KucukKutu, Metin, Segment, Yukleniyor } from '../bilesenler/Temel';
 import { saatDk, sahaSaati } from '../bicim';
 import { bosluk, kose, renk } from '../tema';
 import { uyari } from '../uyari';
@@ -25,14 +25,14 @@ const GRUP: Record<Sekme, Gorev['durum'][]> = {
 };
 
 const BOS: Record<Sekme, { baslik: string; aciklama: string }> = {
-  aktif: { baslik: 'Sahada görev yok', aciklama: 'Haritadan bir bölge seçip ya da + ile yeni görev oluşturabilirsin.' },
+  aktif: { baslik: 'Sahada görev yok', aciklama: 'Haritadan bir istasyon seçip ya da + ile yeni görev oluşturabilirsin.' },
   bekleyen: { baslik: 'Bekleyen görev yok', aciklama: 'Müsait çalışan olmadığında açılan görevler burada sırada bekler.' },
   tamamlanan: { baslik: 'Henüz tamamlanan görev yok', aciklama: 'Biten ve iptal edilen görevler burada listelenir.' },
 };
 
 export function GorevlerEkrani() {
   const {
-    sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliBolge, baglanti, sonOlaylar, otomatikAyarla,
+    sim, gorevler, simHatasi, simYenile, gorevIptal, gorevFormunuAc, setSeciliIstasyon, baglanti, sonOlaylar, otomatikAyarla,
   } = useBaglam();
   const [otomatikBekliyor, setOtomatikBekliyor] = useState(false);
   const otomatik = !!sim?.otomatik;
@@ -61,11 +61,11 @@ export function GorevlerEkrani() {
   };
 
   const gorevSecenekleri = (g: Gorev) => {
-    const haritada = { text: 'Haritada göster', onPress: () => { setSeciliBolge(g.bolge); gezinti.navigate('Harita'); } };
+    const haritada = { text: 'Haritada göster', onPress: () => { setSeciliIstasyon(g.istasyon); gezinti.navigate('Harita'); } };
     const bitti = g.durum === 'tamamlandı' || g.durum === 'iptal';
     uyari(
       `${g.tur} · ${gorevBasligi(g)}`,
-      [g.calisan_ad ? `Çalışan: ${g.calisan_ad}` : 'Henüz çalışan atanmadı', `Durum: ${g.asama}`].join('\n'),
+      [`İstasyon: ${g.istasyon}`, g.calisan_ad ? `Çalışan: ${g.calisan_ad}` : 'Henüz çalışan atanmadı', `Durum: ${g.asama}`].join('\n'),
       bitti
         ? [haritada, { text: 'Kapat', style: 'cancel' }]
         : [
@@ -132,7 +132,26 @@ export function GorevlerEkrani() {
           ) : (
             <Yukleniyor metin={baglanti === 'yok' ? 'Sunucu bekleniyor…' : 'Saha verisi hazırlanıyor…'} />
           )
-        ) : liste.length ? (
+        ) : null}
+
+        {sim ? (
+          <Bolum baslik="Filo şu an" ek={`${sim.filo.toplam} bisiklet`} style={{ gap: bosluk.s }}>
+            <View style={s.filo}>
+              <KucukKutu etiket="İstasyonda" deger={String(sim.filo.istasyonda)} />
+              <KucukKutu etiket="Yolculukta" deger={String(sim.filo.yolculukta)} />
+              <KucukKutu etiket="Arızalı" deger={String(sim.filo.arizali)} />
+              <KucukKutu etiket="Yedek" deger={String(sim.filo.depoda + sim.filo.kamyonette)} />
+            </View>
+            <Metin boyut={12} renk={renk.metinIkincil}>
+              Bugün {sim.bugun.kiralama} kiralama
+              {sim.bugun.karsilanamayan ? ` · ${sim.bugun.karsilanamayan} talep bisiklet bulamadı` : ''}
+              {sim.bugun.bos_istasyon ? ` · ${sim.bugun.bos_istasyon} istasyon boş` : ''}
+              {sim.bugun.dolu_istasyon ? ` · ${sim.bugun.dolu_istasyon} istasyon dolu` : ''}
+            </Metin>
+          </Bolum>
+        ) : null}
+
+        {!sim ? null : liste.length ? (
           liste.map((g) => <GorevKarti key={g.id} gorev={g} sim={sim} onPress={() => gorevSecenekleri(g)} />)
         ) : (
           <Bolum>
@@ -173,5 +192,6 @@ const s = StyleSheet.create({
   yeniButon: { width: 44, height: 44, borderRadius: kose.kart, backgroundColor: renk.ana, alignItems: 'center', justifyContent: 'center' },
   olay: { flexDirection: 'row', gap: bosluk.m, alignItems: 'flex-start', paddingTop: bosluk.s, borderTopWidth: 1, borderTopColor: renk.ayirici },
   olayIkon: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  filo: { flexDirection: 'row', gap: bosluk.s },
   otomatik: { flexDirection: 'row', alignItems: 'center', gap: bosluk.l, padding: bosluk.l, borderRadius: kose.kart, backgroundColor: renk.yuzeyIkincil },
 });

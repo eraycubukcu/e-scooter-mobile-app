@@ -3,10 +3,11 @@
 export type Varsayimlar = {
   arac_basina_gunluk_yolculuk: number;
   guvenlik_payi: number;
-  batarya_menzil_km: number;
-  sarj_esigi: number;
-  sabah_batarya: number;
   hazirlik_suresi_saat: number;
+  filo_bisiklet: number;
+  yuva_araligi: [number, number];
+  kamyonet_kapasite: number;
+  ariza_olasiligi: number;
 };
 
 export type Saglik = {
@@ -95,7 +96,7 @@ export type Hava = {
   saatlik: HavaSaat[];
 };
 
-export type UyariTuru = 'BİLGİ' | 'YOĞUN' | 'HAVA' | 'ŞARJ' | 'DAĞITIM';
+export type UyariTuru = 'BİLGİ' | 'YOĞUN' | 'HAVA' | 'DAĞITIM';
 
 export type Uyari = {
   id: string;
@@ -144,15 +145,18 @@ export type Plan = {
 
 export type PlanGunu = 'bugun' | 'yarin';
 
-// --- Saha ekibi simülasyonu (backend/app/simulasyon.py) ----------------------------
-export type GorevTuru = 'TAKVİYE' | 'TOPLAMA' | 'ŞARJ';
+// --- Bisiklet filosu ve saha ekibi (backend/app/saha.py) -----------------------------
+export type GorevTuru = 'TAKVİYE' | 'TOPLAMA' | 'BAKIM';
 export type GorevDurumu = 'bekliyor' | 'atandı' | 'yolda' | 'uygulanıyor' | 'tamamlandı' | 'iptal';
-export type CalisanRolu = 'dağıtım' | 'şarj';
+export type CalisanRolu = 'dağıtım' | 'bakım';
 export type CalisanDurumu = 'müsait' | 'yolda' | 'görevde' | 'mola';
+export type IstasyonDurumu = 'boş' | 'az' | 'dengede' | 'dolu';
 
 export type Gorev = {
   id: number;
   tur: GorevTuru;
+  istasyon: string; // "KON 1011"
+  istasyon_ad: string;
   bolge: number;
   adet: number;
   durum: GorevDurumu;
@@ -163,13 +167,12 @@ export type Gorev = {
   atama: string | null;
   son_saat: string;
   bitis: string | null;
-  tahmini_bitis: string | null;
   gecikiyor: boolean;
   kaynak: 'manuel' | 'otomatik';
-  ilgili_uyari_id: string | null;
   depo_ugragi: boolean;
   ilerleme: number; // 0–1
   kalan_km: number;
+  rota_km: number;
   uygulanan: number | null;
 };
 
@@ -179,19 +182,17 @@ export type Calisan = {
   rol: CalisanRolu;
   konum: Koordinat;
   durum: CalisanDurumu;
-  kapasite: number;
-  yuk: number;
-  aktif_gorev_id: number | null;
+  kapasite: number; // dağıtım: kamyonet; bakım: 0
+  yuk: number; // kamyonetteki bisiklet
   aktif_gorev: Gorev | null;
   hedef: Koordinat | null;
   kalan_km: number | null;
   mola_bitis: string | null;
-  bildirim_sayisi: number;
 };
 
 export type CalisanBildirimi = { id: number; zaman: string; baslik: string; mesaj: string; gorev_id: number | null };
 
-export type OlayTuru = 'GÖREV_ATANDI' | 'GÖREV_TAMAMLANDI' | 'GÖREV_İPTAL' | 'UYARI' | 'ÇALIŞAN_MÜSAİT' | 'SİMÜLASYON';
+export type OlayTuru = 'GÖREV_ATANDI' | 'GÖREV_TAMAMLANDI' | 'GÖREV_İPTAL' | 'UYARI' | 'ÇALIŞAN_MÜSAİT' | 'SİSTEM';
 
 export type Olay = {
   id: number;
@@ -202,41 +203,64 @@ export type Olay = {
   calisan_id: number | null;
   gorev_id: number | null;
   bolge: number | null;
+  istasyon: string | null;
 };
 
-export type SimBolge = {
+/** Canlı istasyon: kiralanabilir bisiklet, arızalı, yuva, plandan gelen hedef */
+export type SahaIstasyonu = {
+  kod: string;
+  ad: string;
+  bolge: number;
+  konum: Koordinat;
+  yuva: number;
+  bisiklet: number;
+  arizali: number;
+  hedef: number;
+  durum: IstasyonDurumu;
+  bugun_kiralama: number;
+  bugun_karsilanamayan: number;
+  beklenen_kiralama: number;
+};
+
+export type IstasyonDetayi = SahaIstasyonu & {
+  bisikletler: { id: string; arizali: boolean; yolculuk_sayisi: number }[];
+  oneri: Record<GorevTuru, number>;
+};
+
+export type SahaBolgesi = {
   bolge: number;
   mevcut_arac: number;
   gerekli_arac: number;
   eksik_arac: number;
-  birikim: number;
-  ort_batarya: number;
   hazir_olma_saati: number;
+  istasyon_durumlari: Record<IstasyonDurumu, number>;
 };
 
-export type SimDurumu = {
+export type SahaDurumu = {
   tarih: string;
   saat: string;
   saat_metni: string;
-  /** true: saha gerçek saatle akar; false: sunum modu (hızlı saat) */
+  /** true: filo gerçek saatle akar; false: sunum modu (hızlı saat) */
   canli: boolean;
   hiz_carpani: number;
   duraklatildi: boolean;
   otomatik: boolean;
   depo: Koordinat;
   son_olay_id: number;
+  filo: { toplam: number; istasyonda: number; yolculukta: number; arizali: number; kamyonette: number; depoda: number };
+  bugun: { kiralama: number; karsilanamayan: number; saatlik: number[]; bos_istasyon: number; dolu_istasyon: number };
   calisan_durumlari: Partial<Record<CalisanDurumu, number>>;
   gorev_durumlari: Partial<Record<GorevDurumu, number>>;
-  bolgeler: SimBolge[];
+  bolgeler: SahaBolgesi[];
+  istasyonlar: SahaIstasyonu[];
 };
 
 export type GorevIstegi = {
-  bolge: number;
+  istasyon: string;
   tur: GorevTuru;
   adet: number;
   calisan_id?: number | null;
-  ilgili_uyari_id?: string | null;
 };
 
-/** Görev formunu açarken önceden doldurulacak alanlar */
-export type GorevFormuBaslangici = { bolge?: number; tur?: GorevTuru; adet?: number; uyariId?: string };
+/** Görev formunu açarken önceden doldurulacak alanlar (bölge verilirse en ihtiyaçlı istasyonu seçilir) */
+export type GorevFormuBaslangici = { istasyon?: string; bolge?: number; tur?: GorevTuru; adet?: number };

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { basHarfler, CALISAN_HIZ_KMH, dakikaEkle, km, mesafeKm, saatDk } from '../bicim';
 import { avatarRengi, bosluk, calisanDurumRenkleri, gorevRenkleri, kose, renk } from '../tema';
-import type { Calisan, Gorev, Koordinat, SimDurumu } from '../tipler';
+import type { Calisan, Gorev, SahaDurumu } from '../tipler';
 import { Ikon } from './Ikon';
 import { Metin, Rozet, TurEtiketi } from './Temel';
 
@@ -23,20 +23,20 @@ export function Avatar({ calisan, boyut = 44, durumNoktasi }: { calisan: Pick<Ca
 
 // --- Görev metinleri ---------------------------------------------------------------------
 const ISLEM: Record<string, string> = {
-  TAKVİYE: 'araçlar bırakılıyor',
-  TOPLAMA: 'araçlar toplanıyor',
-  ŞARJ: 'bataryalar değiştiriliyor',
+  TAKVİYE: 'bisikletler yuvalara takılıyor',
+  TOPLAMA: 'bisikletler kamyonete yükleniyor',
+  BAKIM: 'arızalı bisiklet onarılıyor',
 };
 
-export const gorevBasligi = (g: Pick<Gorev, 'bolge' | 'adet' | 'tur'>) => `Bölge ${g.bolge} · ${g.adet} ${gorevRenkleri[g.tur].birim}`;
+export const gorevBasligi = (g: Pick<Gorev, 'istasyon_ad' | 'adet' | 'tur'>) => `${g.istasyon_ad} · ${g.adet} ${gorevRenkleri[g.tur].birim}`;
 
 /** Kartın alt satırı: kalan yol, varış, aşama */
 export function gorevAciklamasi(g: Gorev, simSaat: string | undefined): string {
   switch (g.durum) {
     case 'bekliyor':
-      return `Müsait ${g.tur === 'ŞARJ' ? 'şarj ekibi' : 'dağıtım çalışanı'} bekleniyor`;
+      return `Müsait ${g.tur === 'BAKIM' ? 'bakım teknisyeni' : 'dağıtım çalışanı'} bekleniyor`;
     case 'uygulanıyor':
-      return `Bölgede · ${ISLEM[g.tur]}`;
+      return `${g.istasyon} istasyonunda · ${ISLEM[g.tur]}`;
     case 'tamamlandı': {
       const birim = gorevRenkleri[g.tur].birim;
       const eksik = g.uygulanan != null && g.uygulanan !== g.adet ? ` (${g.uygulanan}/${g.adet} ${birim})` : '';
@@ -60,7 +60,7 @@ const DURUM_ADI: Record<string, string> = {
 };
 
 // --- Görev kartı ------------------------------------------------------------------------------
-export function GorevKarti({ gorev: g, sim, onPress }: { gorev: Gorev; sim: SimDurumu | null; onPress?: () => void }) {
+export function GorevKarti({ gorev: g, sim, onPress }: { gorev: Gorev; sim: SahaDurumu | null; onPress?: () => void }) {
   const r = gorevRenkleri[g.tur];
   const bitti = g.durum === 'tamamlandı' || g.durum === 'iptal';
   const cubuk = g.durum === 'iptal' ? renk.kenarGuclu : g.gecikiyor ? renk.hata : r.cubuk;
@@ -79,7 +79,7 @@ export function GorevKarti({ gorev: g, sim, onPress }: { gorev: Gorev; sim: SimD
       </View>
       <View style={s.satir}>
         <Metin boyut={13} renk={renk.metinUcuncul} style={{ flex: 1 }} numberOfLines={1}>
-          {g.calisan_ad ? `${g.calisan_ad} · ${DURUM_ADI[g.durum]}` : 'Çalışan atanmadı'}
+          {g.istasyon} · {g.calisan_ad ? `${g.calisan_ad} · ${DURUM_ADI[g.durum]}` : 'çalışan atanmadı'}
         </Metin>
         <Metin boyut={13} agirlik={g.gecikiyor && !bitti ? 'yariKalin' : 'normal'} renk={g.gecikiyor && !bitti ? renk.hataYazi : renk.metinUcuncul}>
           {bitti ? `Son saat ${saatDk(g.son_saat)}` : g.gecikiyor ? `Gecikti · ${saatDk(g.son_saat)}` : `Son saat ${saatDk(g.son_saat)}`}
@@ -95,24 +95,24 @@ export function GorevKarti({ gorev: g, sim, onPress }: { gorev: Gorev; sim: SimD
 
 // --- Çalışan kartı -----------------------------------------------------------------------------
 export const rolMetni = (c: Pick<Calisan, 'rol' | 'yuk' | 'kapasite'>) =>
-  c.rol === 'dağıtım' ? `Dağıtım · kamyonette ${c.yuk}/${c.kapasite} araç` : `Şarj ekibi · ${c.yuk}/${c.kapasite} batarya`;
+  c.rol === 'dağıtım' ? `Dağıtım · kamyonette ${c.yuk}/${c.kapasite} bisiklet` : 'Bakım teknisyeni';
 
 /** Kartın 3. satırı: görev, konum ya da mola */
-export function calisanKonumu(c: Calisan, merkezler: { bolge: number; merkez: Koordinat }[], sim: SimDurumu | null): string {
+export function calisanKonumu(c: Calisan, sim: SahaDurumu | null): string {
   const g = c.aktif_gorev;
   if (c.durum === 'mola') return c.mola_bitis ? `Mola ${saatDk(c.mola_bitis)}’te bitiyor` : 'Molada';
   if (g) {
     const tur = gorevRenkleri[g.tur].ad.toLocaleLowerCase('tr');
-    if (g.durum === 'uygulanıyor') return `B${g.bolge} ${tur} · ${ISLEM[g.tur]}`;
-    if (g.asama.startsWith('Depoda')) return `B${g.bolge} ${tur} · ${g.asama.toLocaleLowerCase('tr')}`;
+    if (g.durum === 'uygulanıyor') return `${g.istasyon_ad} · ${ISLEM[g.tur]}`;
+    if (g.asama.startsWith('Depoda')) return `${g.istasyon_ad} ${tur} · ${g.asama.toLocaleLowerCase('tr')}`;
     const varis = sim ? ` · varış ${dakikaEkle(sim.saat, yolDk(c.kalan_km ?? 0, g.depo_ugragi))}` : '';
-    return `B${g.bolge} ${tur} · ${g.adet} ${gorevRenkleri[g.tur].birim}${varis}`;
+    return `${g.istasyon_ad} ${tur} · ${g.adet} bisiklet${varis}`;
   }
   if (sim && mesafeKm(c.konum, sim.depo) < 0.15) return 'Depoda';
-  const yakin = merkezler
-    .map((m) => ({ ...m, km: mesafeKm(c.konum, m.merkez) }))
+  const yakin = (sim?.istasyonlar ?? [])
+    .map((i) => ({ ad: i.ad, km: mesafeKm(c.konum, i.konum) }))
     .sort((a, b) => a.km - b.km)[0];
-  return yakin ? `B${yakin.bolge} yakınında · ${km(yakin.km)}` : '';
+  return yakin ? `${yakin.ad} yakınında · ${km(yakin.km)}` : '';
 }
 
 export function CalisanKarti({

@@ -32,18 +32,22 @@ export type SekmeParametreleri = {
 const Sekme = createBottomTabNavigator<SekmeParametreleri>();
 const gezinti = createNavigationContainerRef<SekmeParametreleri>();
 
-/** Bildirime ya da uygulama içi banda dokununca: bölgesi varsa haritada aç, yoksa görevlere git */
+/** Bildirime ya da uygulama içi banda dokununca: istasyonu/bölgesi varsa haritada aç, yoksa görevlere git */
 function useOlayaGit() {
-  const { setSeciliBolge } = useBaglam();
-  return useCallback((veri: { bolge?: number | null }) => {
+  const { setSeciliBolge, setSeciliIstasyon } = useBaglam();
+  return useCallback((veri: { bolge?: number | null; istasyon?: string | null }) => {
     if (!gezinti.isReady()) return;
-    if (veri.bolge != null) {
+    if (veri.istasyon) {
+      setSeciliIstasyon(veri.istasyon);
+      gezinti.navigate('Harita');
+    } else if (veri.bolge != null) {
+      setSeciliIstasyon(null);
       setSeciliBolge(veri.bolge);
       gezinti.navigate('Harita');
     } else {
       gezinti.navigate('Gorevler');
     }
-  }, [setSeciliBolge]);
+  }, [setSeciliBolge, setSeciliIstasyon]);
 }
 
 function BildirimYonlendirici() {

@@ -163,15 +163,16 @@ def varsayimlar() -> dict:
     return {
         "arac_basina_gunluk_yolculuk": ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK,
         "guvenlik_payi": ayarlar.GUVENLIK_PAYI,
-        "batarya_menzil_km": ayarlar.BATARYA_MENZIL_KM,
-        "sarj_esigi": ayarlar.SARJ_ESIGI,
-        "sabah_batarya": ayarlar.SABAH_BATARYA,
         "hazirlik_suresi_saat": ayarlar.HAZIRLIK_SURESI_SAAT,
+        "filo_bisiklet": ayarlar.FILO_BISIKLET,
+        "yuva_araligi": [ayarlar.YUVA_MIN, ayarlar.YUVA_MAX],
+        "kamyonet_kapasite": ayarlar.KAMYONET_KAPASITE,
+        "ariza_olasiligi": ayarlar.ARIZA_OLASILIGI,
     }
 
 
 def bilgi_mesaji(tarih: date, gun_tipi: str, toplam: float, arac: int) -> str:
-    return f"{tarih:%d.%m.%Y} ({gun_tipi}): toplam {round(toplam)} kiralama, {arac} araç öneriliyor."
+    return f"{tarih:%d.%m.%Y} ({gun_tipi}): toplam {round(toplam)} kiralama, {arac} bisiklet öneriliyor."
 
 
 # --- Uyarılar -----------------------------------------------------------------------
@@ -186,7 +187,7 @@ def uyarilari_olustur(tarih, takvim, toplam, toplam_arac, yogun_saatler, hava_gu
     u = [_uyari("BİLGİ", bilgi_mesaji(tarih, takvim["gun_tipi"], toplam, toplam_arac), 3)]
 
     if yogun_saatler:
-        u.append(_uyari("YOĞUN", f"Yoğun saatler: {araliklar(yogun_saatler)}. Bu saatlerden önce araçlar sahada olmalı.",
+        u.append(_uyari("YOĞUN", f"Yoğun saatler: {araliklar(yogun_saatler)}. Bu saatlerden önce işlek istasyonlarda bisiklet olmalı.",
                         1, saat=min(yogun_saatler)))
 
     # Hava
@@ -198,31 +199,24 @@ def uyarilari_olustur(tarih, takvim, toplam, toplam_arac, yogun_saatler, hava_gu
         u.append(_uyari("HAVA", f"{araliklar(yagisli)} arası yağış bekleniyor; bu saatlerde talep düşer.", 2, saat=min(yagisli), alt="yagis"))
     t_min, t_max = modeller.sicaklik_aralik
     if hava_gun["sicaklik_min"] < ayarlar.SOGUK_UYARI_C:
-        u.append(_uyari("HAVA", f"Hava çok soğuk (en düşük {hava_gun['sicaklik_min']:.1f} °C): bataryalar daha hızlı boşalır.", 2, alt="soguk"))
+        u.append(_uyari("HAVA", f"Hava çok soğuk (en düşük {hava_gun['sicaklik_min']:.1f} °C): sabah buzlanma riski, talep düşük.", 2, alt="soguk"))
     if hava_gun["sicaklik_max"] > ayarlar.SICAK_UYARI_C:
         u.append(_uyari("HAVA", f"Aşırı sıcak (en yüksek {hava_gun['sicaklik_max']:.1f} °C): öğle saatlerinde talep düşer.", 2, alt="sicak"))
     if sehir_df["wind_speed_10m"].max() > ayarlar.RUZGAR_UYARI_KMH:
-        u.append(_uyari("HAVA", f"Kuvvetli rüzgar ({sehir_df['wind_speed_10m'].max():.0f} km/sa): devrilme riski.", 2, alt="ruzgar"))
+        u.append(_uyari("HAVA", f"Kuvvetli rüzgar ({sehir_df['wind_speed_10m'].max():.0f} km/sa): sürüş zorlaşır, park halindeki bisikletler devrilebilir.", 2, alt="ruzgar"))
     if hava_gun["sicaklik_min"] < t_min or hava_gun["sicaklik_max"] > t_max:
         u.append(_uyari("HAVA", f"Sıcaklık modelin eğitim aralığı ({t_min:.0f}…{t_max:.0f} °C) dışında; tahminler daha belirsiz.", 3, alt="aralik"))
 
-    # Bölgeler
+    # Bölgeler (bisiklet filosu: batarya yok; notebook'taki şarj hesabı plan çıktısında kalır)
     for b in bolgeler:
-        if b["gun_ici_sarj_degisimi"] > 0:
-            u.append(_uyari("ŞARJ", f"Bölge {b['bolge']}: gün içinde {b['gun_ici_sarj_degisimi']} batarya değişimi gerekecek.",
-                            2, b["bolge"], b["tepe_saat"], alt="degisim"))
-        elif b["gun_sonu_ort_batarya"] < ayarlar.SARJ_ESIGI + 10:
-            u.append(_uyari("ŞARJ", f"Bölge {b['bolge']}: gün sonu ortalama batarya %{b['gun_sonu_ort_batarya']:.0f}; akşam şarj turu planlayın.",
-                            3, b["bolge"], alt="dusuk"))
-
         if b.get("eksik_arac"):
-            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']}'e {b['hazir_olma_saati']:02d}:00'a kadar {b['eksik_arac']} araç takviyesi",
+            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']}'e {b['hazir_olma_saati']:02d}:00'a kadar {b['eksik_arac']} bisiklet takviyesi",
                             1 if b["eksik_arac"] >= 2 else 2, b["bolge"], b["hazir_olma_saati"], alt="takviye"))
         elif b["beklenen_net_akis"] <= -ayarlar.NET_AKIS_UYARI_ESIGI:
-            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']} gün içinde ≈{-b['beklenen_net_akis']} araç kaybedecek; tepe saatten ({b['tepe_saat']:02d}:00) önce takviye planlayın.",
+            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']} gün içinde ≈{-b['beklenen_net_akis']} bisiklet kaybedecek; tepe saatten ({b['tepe_saat']:02d}:00) önce takviye planlayın.",
                             2, b["bolge"], b["hazir_olma_saati"], alt="kayip"))
         elif b["beklenen_net_akis"] >= ayarlar.NET_AKIS_UYARI_ESIGI:
-            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']}'de ≈{b['beklenen_net_akis']} araç birikecek; akşam toplama planlayın.",
+            u.append(_uyari("DAĞITIM", f"Bölge {b['bolge']}'de ≈{b['beklenen_net_akis']} bisiklet birikecek; akşam toplama planlayın.",
                             3, b["bolge"], alt="birikim"))
 
     u.sort(key=lambda x: (x["oncelik"], x["saat"] if x["saat"] is not None else 99))
@@ -237,8 +231,10 @@ def plan_olustur(
     veri: Veri,
     modeller: Modeller,
     mevcut_arac: dict[int, int] | None = None,
+    eksik_arac: dict[int, int] | None = None,
 ) -> dict:
-    """mevcut_arac: simülasyondan gelen bölge → araç sayısı (yoksa eksik hesaplanmaz)."""
+    """mevcut_arac: filodan bölge → kiralanabilir bisiklet; eksik_arac: istasyon hedeflerinin
+    bölgedeki toplam açığı (verilmezse gerekli − mevcut)."""
     takvim = zaman_ozellik(tarih)
     sehir_df = sehir_saatlik_tahmin(saatlik_hava, takvim, modeller)
     hava_gun = gunluk_hava(saatlik_hava)
@@ -266,7 +262,8 @@ def plan_olustur(
         }
         if mevcut_arac is not None and b in mevcut_arac:
             kayit["mevcut_arac"] = int(mevcut_arac[b])
-            kayit["eksik_arac"] = max(0, op["gerekli_arac"] - int(mevcut_arac[b]))
+            kayit["eksik_arac"] = (int(eksik_arac[b]) if eksik_arac is not None and b in eksik_arac
+                                   else max(0, op["gerekli_arac"] - int(mevcut_arac[b])))
         bolgeler.append(kayit)
 
     toplam = sum(tahminler.values())

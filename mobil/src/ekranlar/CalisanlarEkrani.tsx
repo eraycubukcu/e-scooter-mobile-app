@@ -17,7 +17,7 @@ const DURUMLAR: CalisanDurumu[] = ['müsait', 'yolda', 'görevde', 'mola'];
 const SIRA: Record<CalisanDurumu, number> = { yolda: 0, görevde: 1, müsait: 2, mola: 3 };
 
 export function CalisanlarEkrani() {
-  const { sim, calisanlar, bolgeler, simHatasi, simYenile, baglanti, setSeciliBolge } = useBaglam();
+  const { sim, calisanlar, simHatasi, simYenile, baglanti, setSeciliIstasyon } = useBaglam();
   const gezinti = useNavigation<BottomTabNavigationProp<SekmeParametreleri>>();
   const [acikId, setAcikId] = useState<number | null>(null);
   const [yenileniyor, setYenileniyor] = useState(false);
@@ -64,7 +64,7 @@ export function CalisanlarEkrani() {
         ) : (
           <>
             {sirali.map((c) => (
-              <CalisanKarti key={c.id} calisan={c} alt={calisanKonumu(c, bolgeler, sim)} onPress={() => setAcikId(c.id)} />
+              <CalisanKarti key={c.id} calisan={c} alt={calisanKonumu(c, sim)} onPress={() => setAcikId(c.id)} />
             ))}
             <Metin boyut={12} renk={renk.metinSoluk} style={{ textAlign: 'center' }}>
               Karta dokun: çalışanın telefonuna giden bildirimler
@@ -77,9 +77,9 @@ export function CalisanlarEkrani() {
         <CalisanTelefonu
           calisan={acik}
           kapat={() => setAcikId(null)}
-          onYolTarifi={(b) => {
+          onYolTarifi={(kod) => {
             setAcikId(null);
-            setSeciliBolge(b);
+            setSeciliIstasyon(kod);
             gezinti.navigate('Harita');
           }}
         />
