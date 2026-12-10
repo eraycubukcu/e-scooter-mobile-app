@@ -277,3 +277,10 @@ def test_sunum_modu_ve_canliya_donus(istemci):
 def test_otomatik_uc_noktasi(istemci):
     assert istemci.post("/otomatik", json={"acik": True}).json()["otomatik"] is True
     assert istemci.post("/otomatik", json={"acik": False}).json()["otomatik"] is False
+
+
+def test_sunumdan_canliya_donunce_duraklatma_tasinmaz(istemci):
+    istemci.post("/saha", json={"hiz_carpani": 5})
+    istemci.post("/saha", json={"duraklat": True})
+    d = istemci.post("/saha", json={"canli": True}).json()
+    assert d["canli"] is True and d["duraklatildi"] is False

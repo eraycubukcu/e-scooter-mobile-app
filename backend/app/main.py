@@ -334,7 +334,8 @@ def saha_ayarla(ayar: SahaAyari) -> dict:
     elif not hedef_canli and saha.canli:
         saha.canli = False
     if yeni is not None:
-        yeni.duraklatildi = saha.duraklatildi and not ayar.sifirla
+        # Canlı filo hiçbir zaman duraklatılmış kalmaz (sunum günü sonunda durmuş olabilir)
+        yeni.duraklatildi = saha.duraklatildi and not ayar.sifirla and not yeni.canli
         if saha.otomatik and not yeni.otomatik:
             yeni.otomatik_ayarla(True)
         durum.saha = saha = yeni
