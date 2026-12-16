@@ -43,6 +43,12 @@ OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_ZAMAN_ASIMI_SN = 8
 HAVA_ONBELLEK_SN = 30 * 60
 HAVA_HATA_ONBELLEK_SN = 60
+OPEN_METEO_EN_FAZLA_GUN = 16             # forecast_days üst sınırı
+
+# --- Haftalık simülasyon (POST /simulasyon/haftalik) ---
+HAFTALIK_GUN_SAYISI = 7
+HAFTALIK_EN_FAZLA_GUN = 14
+FILO_SINIRDA_ORANI = 0.9                 # filo ihtiyacın %90–100'ü → "sinirda", altı → "yetersiz"
 
 # --- Harita ----------------------------------------------------------------
 # Tasarım paleti (mobil/src/tema.ts ile aynı)

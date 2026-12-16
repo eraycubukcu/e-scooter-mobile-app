@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -23,6 +23,7 @@ HAVA_SUTUNLARI = [
 KAYNAK_OPEN_METEO = "Open-Meteo"
 KAYNAK_SENARYO = "Senaryo"
 KAYNAK_IKLIM = "Senaryo (iklim ortalaması)"
+KAYNAK_HAFTALIK_YEDEK = "senaryo"  # haftalık simülasyon: Open-Meteo yoksa iklim ortalaması
 
 
 class Senaryo(BaseModel):
@@ -144,8 +145,70 @@ def _open_meteo_onbellekli(tarih: date) -> pd.DataFrame | None:
     return df
 
 
+def open_meteo_haftalik(baslangic: date, gun_sayisi: int, bugun: date) -> dict[date, pd.DataFrame]:
+    """Open-Meteo'dan `forecast_days` ile çok günlük saatlik tahmin; her gün 24 satırlık tablo.
+
+    Tahmin bugünden başlar; istenen günler bu aralıktan kesilir. Başarısızlıkta istisna fırlatır.
+    """
+    bitis = baslangic + timedelta(days=gun_sayisi - 1)
+    gun = (bitis - bugun).days + 1
+    if baslangic < bugun or gun > ayarlar.OPEN_METEO_EN_FAZLA_GUN:
+        raise ValueError(f"Open-Meteo yalnızca bugünden sonraki {ayarlar.OPEN_METEO_EN_FAZLA_GUN} günü tahmin eder")
+    yanit = requests.get(
+        ayarlar.OPEN_METEO_URL,
+        params={
+            "latitude": ayarlar.KONYA_KONUM[0],
+            "longitude": ayarlar.KONYA_KONUM[1],
+            "hourly": ",".join(HAVA_SUTUNLARI),
+            "timezone": ayarlar.SAAT_DILIMI_ADI,
+            "forecast_days": gun,
+        },
+        timeout=ayarlar.OPEN_METEO_ZAMAN_ASIMI_SN,
+    )
+    yanit.raise_for_status()
+    df = pd.DataFrame(yanit.json()["hourly"])
+    df["zaman"] = pd.to_datetime(df["time"])
+    gunler = {}
+    for i in range(gun_sayisi):
+        t = baslangic + timedelta(days=i)
+        g = df[df["zaman"].dt.date == t]
+        if len(g) != 24 or g[HAVA_SUTUNLARI].isna().any().any():
+            raise ValueError(f"Open-Meteo {t} için eksik veri döndürdü ({len(g)} saat)")
+        gunler[t] = g.assign(saat=g["zaman"].dt.hour)[["saat", *HAVA_SUTUNLARI]].reset_index(drop=True)
+    return gunler
+
+
+_haftalik_onbellek: dict[tuple[date, int], tuple[float, dict[date, pd.DataFrame] | None]] = {}
+
+
+def haftalik_hava_getir(baslangic: date, gun_sayisi: int, bugun: date,
+                        sehir_saatlik: pd.DataFrame) -> tuple[dict[date, pd.DataFrame], str]:
+    """Open-Meteo (30 dk önbellek) → ulaşılamazsa her gün için iklim ortalaması senaryosu."""
+    simdi = time.monotonic()
+    anahtar = (baslangic, gun_sayisi)
+    kayit = _haftalik_onbellek.get(anahtar)
+    if kayit is not None and simdi - kayit[0] < (
+            ayarlar.HAVA_ONBELLEK_SN if kayit[1] is not None else ayarlar.HAVA_HATA_ONBELLEK_SN):
+        gunler = kayit[1]
+    else:
+        try:
+            gunler = open_meteo_haftalik(baslangic, gun_sayisi, bugun)
+        except Exception as hata:
+            log.warning("Open-Meteo haftalık tahmini alınamadı (%s, %d gün): %s", baslangic, gun_sayisi, hata)
+            gunler = None
+        _haftalik_onbellek[anahtar] = (simdi, gunler)
+    if gunler is not None:
+        return gunler, KAYNAK_OPEN_METEO
+    yedek = {}
+    for i in range(gun_sayisi):
+        t = baslangic + timedelta(days=i)
+        yedek[t] = senaryodan_saatlik(iklim_senaryosu(t, sehir_saatlik))
+    return yedek, KAYNAK_HAFTALIK_YEDEK
+
+
 def onbellegi_temizle() -> None:
     _onbellek.clear()
+    _haftalik_onbellek.clear()
 
 
 def hava_getir(tarih: date, senaryo: Senaryo | None, sehir_saatlik: pd.DataFrame) -> tuple[pd.DataFrame, str]:

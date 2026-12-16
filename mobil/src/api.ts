@@ -1,7 +1,7 @@
 // Tüm backend çağrıları. Hatalar kullanıcıya gösterilebilir Türkçe mesajlarla ApiHatasi olarak fırlatılır.
 
 import type {
-  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, Hava, Istasyon, Olay, IstasyonDetayi, ModelBasarimi, Plan, Saglik, Senaryo, SahaDurumu,
+  Bolge, Calisan, CalisanBildirimi, Gorev, GorevIstegi, HaftalikIstek, HaftalikSimulasyon, Hava, Istasyon, Olay, IstasyonDetayi, ModelBasarimi, Plan, Saglik, Senaryo, SahaDurumu,
 } from './tipler';
 
 const ZAMAN_ASIMI_MS = 6000;
@@ -46,10 +46,10 @@ function hataDetayi(detay: unknown, durum: number): string {
   return `Sunucu hatası (HTTP ${durum})`;
 }
 
-async function istek<T>(adres: string, yol: string, secenekler: RequestInit = {}): Promise<T> {
+async function istek<T>(adres: string, yol: string, secenekler: RequestInit = {}, zamanAsimiMs = ZAMAN_ASIMI_MS): Promise<T> {
   const taban = adresiDuzenle(adres);
   const denetleyici = new AbortController();
-  const zamanlayici = setTimeout(() => denetleyici.abort(), ZAMAN_ASIMI_MS);
+  const zamanlayici = setTimeout(() => denetleyici.abort(), zamanAsimiMs);
   let yanit: Response;
   try {
     yanit = await fetch(`${taban}${yol}`, {
@@ -60,7 +60,7 @@ async function istek<T>(adres: string, yol: string, secenekler: RequestInit = {}
   } catch {
     if (denetleyici.signal.aborted) {
       throw new ApiHatasi(
-        `Sunucu ${ZAMAN_ASIMI_MS / 1000} sn içinde yanıt vermedi. Adresi ve telefonla bilgisayarın aynı Wi-Fi'da olduğunu kontrol edin.`,
+        `Sunucu ${zamanAsimiMs / 1000} sn içinde yanıt vermedi. Adresi ve telefonla bilgisayarın aynı Wi-Fi'da olduğunu kontrol edin.`,
         'zaman_asimi',
       );
     }
@@ -100,6 +100,9 @@ export const api = {
   plan: (adres: string, tarih?: string) => istek<Plan>(adres, `/plan${tarihParam(tarih)}`),
   senaryoAyarla: (adres: string, senaryo: Senaryo) =>
     istek<{ senaryo: Senaryo }>(adres, '/hava/senaryo', { method: 'POST', body: JSON.stringify(senaryo) }),
+  // Hava tahmini ilk istekte Open-Meteo'dan çekildiği için daha uzun süre tanınır
+  haftalik: (adres: string, istekGovdesi: HaftalikIstek) =>
+    istek<HaftalikSimulasyon>(adres, '/simulasyon/haftalik', { method: 'POST', body: JSON.stringify(istekGovdesi) }, 20000),
   senaryoKaldir: (adres: string) => istek<{ senaryo: null }>(adres, '/hava/senaryo', { method: 'DELETE' }),
 
   // Bisiklet filosu ve saha ekibi

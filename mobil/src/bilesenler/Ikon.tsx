@@ -10,6 +10,7 @@ type IkonTanimi = { parcalar: Parca[]; kalinlik?: number; birlesim?: 'round' | '
 const IKONLAR = {
   harita: { parcalar: [{ d: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z' }, { d: 'M9 4v14M15 6v14' }] },
   plan: { parcalar: [{ d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' }] },
+  takvim: { parcalar: [{ d: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5' }, { d: 'M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01' }] },
   gorevler: { parcalar: [{ d: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2' }] },
   calisanlar: {
     parcalar: [

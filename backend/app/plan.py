@@ -128,13 +128,19 @@ def bolge_tahminleri(gunluk: dict, takvim: dict, veri: Veri, modeller: Modeller)
 
 
 # --- Bölge operasyon hesabı -----------------------------------------------------------
+def tepe_ve_hazir(profil: dict, is_gunu: int) -> tuple[int, int]:
+    """Bölgenin gün tipine göre tepe saati ve araçların hazır olması gereken saat."""
+    tepe = int(profil["tepe_saat_is"] if is_gunu else profil["tepe_saat_tatil"])
+    return tepe, max(0, tepe - ayarlar.HAZIRLIK_SURESI_SAAT)
+
+
 def bolge_operasyonu(profil: dict, tahmin: float, is_gunu: int, saat_profili: list[float]) -> dict:
     """Bir bölgenin günlük tahmininden operasyon ihtiyacını hesaplar.
 
     profil: bolge_profilleri.csv satırı; saat_profili: o gün tipinin 24 saatlik talep payları.
     """
     gerekli = max(1, math.ceil(tahmin * ayarlar.GUVENLIK_PAYI / ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK))
-    tepe = int(profil["tepe_saat_is"] if is_gunu else profil["tepe_saat_tatil"])
+    tepe, hazir = tepe_ve_hazir(profil, is_gunu)
     toplam_km = tahmin * profil["ort_mesafe_km"]
     tuketim = toplam_km / ayarlar.BATARYA_MENZIL_KM * 100
 
@@ -150,7 +156,7 @@ def bolge_operasyonu(profil: dict, tahmin: float, is_gunu: int, saat_profili: li
         "gerekli_arac": gerekli,
         "tepe_saat": tepe,
         "tepe_saat_talep": tahmin * saat_profili[tepe],
-        "hazir_olma_saati": max(0, tepe - ayarlar.HAZIRLIK_SURESI_SAAT),
+        "hazir_olma_saati": hazir,
         "toplam_km": toplam_km,
         "toplam_tuketim_yuzde": tuketim,
         "gun_ici_sarj_degisimi": sarj,

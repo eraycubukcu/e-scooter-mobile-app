@@ -19,11 +19,13 @@ import { CalisanlarEkrani } from './src/ekranlar/CalisanlarEkrani';
 import { GorevlerEkrani } from './src/ekranlar/GorevlerEkrani';
 import { HaritaEkrani } from './src/ekranlar/HaritaEkrani';
 import { PlanEkrani } from './src/ekranlar/PlanEkrani';
+import { SimulasyonEkrani } from './src/ekranlar/SimulasyonEkrani';
 import { font, renk } from './src/tema';
 
 export type SekmeParametreleri = {
   Harita: undefined;
   Plan: undefined;
+  Simulasyon: undefined;
   Gorevler: undefined;
   Calisanlar: undefined;
   Ayarlar: undefined;
@@ -59,6 +61,7 @@ function BildirimYonlendirici() {
 const SEKME_IKONU: Record<keyof SekmeParametreleri, IkonAdi> = {
   Harita: 'harita',
   Plan: 'plan',
+  Simulasyon: 'takvim',
   Gorevler: 'gorevler',
   Calisanlar: 'calisanlar',
   Ayarlar: 'ayarlar',
@@ -75,12 +78,14 @@ function Sekmeler() {
         tabBarIcon: ({ color }) => <Ikon ad={SEKME_IKONU[route.name]} boyut={22} renk={color} />,
         tabBarActiveTintColor: renk.ana,
         tabBarInactiveTintColor: renk.metinIkincil,
-        tabBarLabelStyle: { fontFamily: font.yariKalin, fontSize: 11, marginTop: 2 },
+        // 6 sekme dar ekrana sığsın: etiketler yan boşluksuz ve biraz küçük
+        tabBarLabelStyle: { fontFamily: font.yariKalin, fontSize: 10, letterSpacing: -0.15, marginTop: 2 },
         tabBarStyle: { height: 64 + bottom, paddingTop: 8, backgroundColor: renk.yuzey, borderTopColor: renk.kenar, borderTopWidth: 1 },
       })}
     >
       <Sekme.Screen name="Harita" component={HaritaEkrani} />
       <Sekme.Screen name="Plan" component={PlanEkrani} />
+      <Sekme.Screen name="Simulasyon" component={SimulasyonEkrani} options={{ title: 'Simülasyon' }} />
       <Sekme.Screen name="Gorevler" component={GorevlerEkrani} options={{ title: 'Görevler' }} />
       <Sekme.Screen name="Calisanlar" component={CalisanlarEkrani} options={{ title: 'Çalışanlar' }} />
       <Sekme.Screen name="Ayarlar" component={AyarlarEkrani} />

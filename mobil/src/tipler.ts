@@ -277,3 +277,68 @@ export type ModelBasarimi = {
   wape_yuzde: number;
   gunluk: { tarih: string; gercek: number; tahmin: number }[];
 };
+
+// --- Haftalık simülasyon (POST /simulasyon/haftalik) ---
+export type HaftalikIstek = {
+  filo: number;
+  baslangic?: string;
+  gun_sayisi?: number;
+  guvenlik_payi?: number;
+  arac_basina_gunluk_yolculuk?: number;
+};
+
+export type FiloDurumu = 'yeterli' | 'sinirda' | 'yetersiz';
+
+export type HaftalikBolge = {
+  bolge: number;
+  kullanim_tipi: string;
+  ornek_istasyon: string;
+  tahmin_kiralama: number;
+  gerekli_arac: number;
+  atanan_arac: number;
+  eksik_arac: number;
+  kapasite: number;
+  karsilanan_kiralama: number;
+  kullanim_orani: number | null;
+  kullanilacak_arac: number;
+  tepe_saat: number;
+  hazir_olma_saati: number;
+};
+
+export type HaftalikGun = {
+  tarih: string;
+  gun_adi: string;
+  gun_tipi: string;
+  hava: {
+    sicaklik_min: number;
+    sicaklik_max: number;
+    yagis_mm: number;
+    gunduz_yagisli_saat: number;
+    ruzgar_ort: number;
+    kar_cm: number;
+    ozet: string;
+    hava_kodu: number;
+  };
+  toplam_tahmin: number;
+  gerekli_arac: number;
+  atanan_arac: number;
+  depoda_kalan: number;
+  karsilanan_yuzde: number;
+  durum: FiloDurumu;
+  yogun_saatler: number[];
+  bolgeler: HaftalikBolge[];
+};
+
+export type HaftalikSimulasyon = {
+  filo: number;
+  hava_kaynagi: string; // "Open-Meteo" | "senaryo"
+  varsayimlar: { guvenlik_payi: number; arac_basina_gunluk_yolculuk: number };
+  hafta: {
+    toplam_tahmin: number;
+    ort_karsilanan_yuzde: number;
+    yetersiz_gun: number;
+    en_yogun_gun: string;
+    onerilen_min_filo: number;
+  };
+  gunler: HaftalikGun[];
+};

@@ -313,6 +313,23 @@ Expo paketlerini sürüm uyumu için `npx expo install <paket>` ile kur.
 
 ---
 
+## Haftalık simülasyon
+
+Kullanıcı elindeki filoyu girer; sistem önümüzdeki 7 günün bölge ihtiyacını tahmin edip filoyu bölgelere dağıtır.
+
+**Uç nokta:** `POST /simulasyon/haftalik` — `{filo (1–1000), baslangic? (boşsa yarın), gun_sayisi? (7, en fazla 14), guvenlik_payi?, arac_basina_gunluk_yolculuk?}`. Boş bırakılan varsayımlar `ayarlar.py`'den gelir.
+
+**Hesap (`haftalik.py`, her gün için):**
+1. **Hava:** Open-Meteo'dan `forecast_days` ile saatlik tahmin (30 dk önbellek). Günlük özellikler plan motorundaki `gunluk_hava` ile, yani eğitimle aynı yöntemle üretilir (`gunduz_yagisli_saat`: 08–20 arası > 0.1 mm). Ulaşılamazsa her gün için iklim ortalaması senaryosu; yanıtta `hava_kaynagi: "senaryo"`.
+2. **Takvim ve tahmin:** `zaman_ozellik`, `bolge_tahminleri` (Random Forest, son 30 günde aktif istasyon) ve yoğun saatler için lojistik model; plan motorundaki fonksiyonlar kullanılır.
+3. **Gerekli araç:** `ceil(tahmin × güvenlik payı ÷ araç başına günlük yolculuk)`, en az 0.
+4. **Dağıtım:** İhtiyaç ≤ filo ise her bölge ihtiyacını alır, artan depoda kalır. Değilse ihtiyacı olan her bölge önce 1 araç alır; kalan araçlar ihtiyaçla orantılı, en büyük kalan yöntemiyle dağıtılır ve toplam tam olarak filoya eşit olur.
+5. **Çıktılar:** bölge başına atanan, eksik, kapasite, karşılanan kiralama, kullanım oranı, kullanılacak araç, tepe ve hazır olma saati. Gün durumu: `yeterli` (ihtiyaç ≤ filo), `sinirda` (filo ihtiyacın %90–100'ü), `yetersiz` (< %90). Hafta özeti: toplam tahmin, ortalama karşılanan talep, yetersiz gün sayısı, en yoğun gün ve eksiksiz bir hafta için en küçük filo (günlük ihtiyaçların en büyüğü).
+
+**Mobil:** Plan ile Görevler arasında "Simülasyon" sekmesi. Filo girişi (son değer saklanır, "Gelişmiş" altında güvenlik payı ve yolculuk sayısı), hafta özeti, 7 günlük takvim şeridi (durum rengi ve etiketi) ve seçili günün havası, özeti ve bölge kartları. Bölge kartına dokununca haritada o bölge açılır.
+
+---
+
 ## 5. Yol haritası
 
 | Aşama | İş | Bitti sayılması için |

@@ -15,10 +15,11 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import ayarlar
 from . import hava as hava_modul
+from .haftalik import haftalik_simulasyon
 from .hava import Senaryo
 from .modeller import gecmis_test, Modeller, modelleri_egit
 from .plan import bugun, plan_olustur, simdi, varsayimlar
@@ -263,6 +264,35 @@ def plan(tarih: date | None = None) -> dict:
         saha.plan_ayarla(p)
         return p
     return _plan_hesapla(t)
+
+
+# --- Haftalık simülasyon ---------------------------------------------------------------------
+class HaftalikIstek(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"filo": 40, "baslangic": None, "gun_sayisi": 7, "guvenlik_payi": 1.2, "arac_basina_gunluk_yolculuk": 5},
+    ]})
+
+    filo: int = Field(..., ge=1, le=1000, description="Toplam araç (bisiklet) sayısı")
+    baslangic: date | None = Field(None, description="Boşsa yarın")
+    gun_sayisi: int = Field(ayarlar.HAFTALIK_GUN_SAYISI, ge=1, le=ayarlar.HAFTALIK_EN_FAZLA_GUN)
+    guvenlik_payi: float | None = Field(None, gt=0, le=5, description=f"Boşsa {ayarlar.GUVENLIK_PAYI}")
+    arac_basina_gunluk_yolculuk: float | None = Field(
+        None, gt=0, le=50, description=f"Boşsa {ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK}")
+
+
+@app.post("/simulasyon/haftalik", summary="Haftalık simülasyon")
+def haftalik(istek: HaftalikIstek) -> dict:
+    """Önümüzdeki günler için bölge ihtiyacını tahmin eder ve filoyu bölgelere dağıtır."""
+    if durum.modeller is None:
+        raise HTTPException(503, detail=durum.model_hatasi or "Modeller henüz eğitiliyor, birkaç saniye sonra tekrar deneyin.")
+    bas = _tarih(istek.baslangic)
+    gunler, kaynak = hava_modul.haftalik_hava_getir(bas, istek.gun_sayisi, bugun(), durum.veri.sehir_saatlik)
+    return haftalik_simulasyon(
+        gunler, kaynak, istek.filo,
+        istek.guvenlik_payi or ayarlar.GUVENLIK_PAYI,
+        istek.arac_basina_gunluk_yolculuk or ayarlar.ARAC_BASINA_GUNLUK_YOLCULUK,
+        durum.veri, durum.modeller,
+    )
 
 
 # --- Bisiklet filosu ve saha ekibi ---------------------------------------------------------

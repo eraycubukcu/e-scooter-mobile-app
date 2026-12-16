@@ -21,11 +21,12 @@ def ag_yok():
     """Testler ağa çıkmasın (simülasyon kurulumu da plan hesaplıyor): Open-Meteo ulaşılamaz."""
     from app import hava
 
-    def _hata(tarih):
+    def _hata(*_):
         raise ConnectionError("test: ağ yok")
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(hava, "open_meteo_saatlik", _hata)
+        mp.setattr(hava, "open_meteo_haftalik", _hata)
         hava.onbellegi_temizle()
         yield
     hava.onbellegi_temizle()
